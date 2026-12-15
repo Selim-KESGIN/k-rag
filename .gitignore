@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+tmp/
+*.bak*
+*.yedek*
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+config.toml
+*.log
