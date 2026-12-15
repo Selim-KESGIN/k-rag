@@ -30,7 +30,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-mcp = ["mcp>=1.0"]
+mcp = ["mcp>=1.0,<2"]  # mcp 2.x FastMCP'yi tasidi; 1.x test edildi (1.29.0)
 dev = [
     "ruff==0.15.21",
     "black==26.5.1",
