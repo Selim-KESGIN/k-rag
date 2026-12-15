@@ -10,8 +10,8 @@ user = "krag"          # varsayılan: oturum açan kullanıcı
 password = "krag"      # docker compose varsayılanı; socket/trust için boş bırakın
 
 [embed]
-model_path = "~/.cache/k-rag/models/bge-m3-turkish-legal-selimkeskin"
-model_id = "SelimKeskin/bge-m3-turkish-legal-selimkeskin"  # HF'ten indirme için
+model_path = "~/.cache/k-rag/models/bge-m3-turkish-legal"
+model_id = "SelimKeskin/bge-m3-turkish-legal"  # HF'ten indirme için
 fihrist_model_path = "~/.cache/k-rag/models/bge-m3-base"   # CLI fihrist alt-indeksi
 device = "auto"        # auto | cuda | cpu
 port = 8091

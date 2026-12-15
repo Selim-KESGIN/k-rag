@@ -101,7 +101,7 @@ EMBED_MODEL_ID = str(
         "KRAG_MODEL_ID",
         "embed",
         "model_id",
-        "SelimKeskin/bge-m3-turkish-legal-selimkeskin",
+        "SelimKeskin/bge-m3-turkish-legal",
     )
 )
 # fihrist (CLI) alt-indeksi modeli — ana bellek modelinden farkli olabilir

@@ -90,7 +90,7 @@ krag fihrist-sync                        # backfill missing vectors
 
 ## Model
 
-Default embedder: `bge-m3-turkish-legal-selimkeskin` (1024-dim, Hugging Face,
+Default embedder: `bge-m3-turkish-legal` (1024-dim, Hugging Face,
 public). Any SentenceTransformer-compatible model can be configured
 (`config.toml [embed]`); dimension must match `EXPECTED_DIM` (1024) until
 pluggable-dimension support lands (see ROADMAP).
@@ -106,4 +106,4 @@ pluggable-dimension support lands (see ROADMAP).
 ## License
 
 Code: Apache-2.0. The embedding model is distributed under CC BY-NC 4.0 with a
-separate commercial-use contact — see the [model card](https://huggingface.co/SelimKeskin/bge-m3-turkish-legal-selimkeskin).
+separate commercial-use contact — see the [model card](https://huggingface.co/SelimKeskin/bge-m3-turkish-legal).

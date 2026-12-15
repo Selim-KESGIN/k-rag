@@ -6,7 +6,7 @@ Model bir kez yüklenir; her /embed çağrısı ~37 ms (warm) — 10-19.5 sn (co
 yerine. Rerank daemon'undan (:8090) bağımsız; port 8091.
 
 Reçete legacy V2 vektor_gpu_dolum.py ile BİREBİR (tutarlılık):
-  - Model   : bge-m3-turkish-legal-selimkeskin (CUDA float16)
+  - Model   : bge-m3-turkish-legal (CUDA float16)
   - Pooling : SentenceTransformer (CLS) + normalize_embeddings=True (L2)
   - Boyut   : 1024
   - Girdi   : f"{baslik}\n{metin[:8000]}"  (metin 8000 k'da kesilir)
