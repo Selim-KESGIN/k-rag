@@ -1,0 +1,19 @@
+{
+  "aciklama": "Granül rol matrisi (FAZ 5 / madde 4.2, T2): sorgu tipi → granül öncelik sıralaması. Sınıflandırıcı bu dosyadan okur — kodda hardcode YOK.",
+  "tarih": "2026-09-23",
+  "kaynak": "Plan madde 4.2 mekanizma satırı (R5 = summary öncelikli, R2/R3 = raw+claim çapraz, R4 = fihrist → dondurulmuş) + D-liste D2 (R1/R6; kullanıcı izniyle ajan kararı, 23 Eyl)",
+  "granuller": {
+    "summary": "başlık.strip() — K7 (D-K7 onaylı); context'e GİRMEZ, verbatim çekmede DB'den",
+    "claim": "metnin ilk parçası (re.split (?<=[.!?])\\s+) — K7 (D-K7 onaylı); iddia doğrulama sinyali",
+    "raw": "'başlık. metin' — K7 (D-K7 onaylı); context'e GİRMEZ, yalnızca DB'den"
+  },
+  "matris": {
+    "R1": ["summary", "claim", "raw"],
+    "R2": ["raw", "claim", "summary"],
+    "R3": ["raw", "claim", "summary"],
+    "R4": ["fihrist"],
+    "R5": ["summary", "claim", "raw"],
+    "R6": "resolved"
+  },
+  "kural": "R6 = LLM'in çözdüğü tipin satırı (krag_router sonucu; cozulen_tip parametresiyle çözülür). R4 = S3 fihrist temsili (granül yok — plan: 'R4 → fihrist')."
+}

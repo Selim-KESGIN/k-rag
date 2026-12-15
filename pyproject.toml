@@ -45,6 +45,9 @@ Issues = "https://github.com/SelimKeskin/k-rag/issues"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+krag = ["data/*.json"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"

@@ -327,7 +327,7 @@ def konsolidasyon(con: sqlite3.Connection, kayit_id: int, oneriler: list[dict], 
 
     Dönüş: {'duplicate_oneri': [...], 'historical_yapilan': [...]}
     """
-    from krag_ets import pool_bm25
+    from .krag_ets import pool_bm25
 
     r = con.execute("SELECT baslik, metin FROM bellek WHERE id=?", (kayit_id,)).fetchone()
     if not r:

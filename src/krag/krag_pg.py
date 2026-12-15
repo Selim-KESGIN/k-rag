@@ -211,7 +211,7 @@ class _PGConn:
     def __init__(self):
         import psycopg2
 
-        self._con = psycopg2.connect(host=PG_HOST, port=PG_PORT, dbname=PG_DB, user=PG_USER)
+        self._con = psycopg2.connect(**config.pg_kwargs())
         self._con.autocommit = False
 
     def execute(self, sql, params=None):

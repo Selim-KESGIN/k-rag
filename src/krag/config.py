@@ -59,15 +59,27 @@ PG_HOST = str(_deger("KRAG_PG_HOST", "pg", "host", "localhost"))
 PG_PORT = int(_deger("KRAG_PG_PORT", "pg", "port", 5437))
 PG_DB = str(_deger("KRAG_PG_DB", "pg", "db", "krag_v3"))
 PG_USER = str(_deger("KRAG_PG_USER", "pg", "user", getpass.getuser()))
+_PG_PASSWORD = _deger("KRAG_PG_PASSWORD", "pg", "password", None)
 
 
 def pg_kwargs() -> dict[str, object]:
     """psycopg2 baglanti sozlesmesi (socket ya da TCP — host'a gore)."""
-    return {"host": PG_HOST, "port": PG_PORT, "dbname": PG_DB, "user": PG_USER}
+    kw: dict[str, object] = {
+        "host": PG_HOST,
+        "port": PG_PORT,
+        "dbname": PG_DB,
+        "user": PG_USER,
+    }
+    if _PG_PASSWORD:
+        kw["password"] = _PG_PASSWORD
+    return kw
 
 
-def pg_dsn() -> str:
-    return f"host={PG_HOST} port={PG_PORT} dbname={PG_DB} user={PG_USER}"
+def pg_dsn(dbname: str | None = None) -> str:
+    dsn = f"host={PG_HOST} port={PG_PORT} dbname={dbname or PG_DB} user={PG_USER}"
+    if _PG_PASSWORD:
+        dsn += f" password={_PG_PASSWORD}"
+    return dsn
 
 
 # ---------------------------------------------------------------------------

@@ -19,7 +19,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-MATRIS_PATH = Path(__file__).resolve().parent.parent / "artefakt" / "granul_matrisi.json"
+MATRIS_PATH = Path(__file__).resolve().parent / "data" / "granul_matrisi.json"  # paket-ici veri
 
 # Tek kaynak: krag_ets.s3_temsil (id=1409 satır formatının dondurulmuş üreticisi).
 TIP_KODU = {

@@ -7,6 +7,7 @@ host = "localhost"     # Unix soket dizini de verilebilir (örn. /var/run/postgr
 port = 5437
 db = "krag_v3"
 user = "krag"          # varsayılan: oturum açan kullanıcı
+password = "krag"      # docker compose varsayılanı; socket/trust için boş bırakın
 
 [embed]
 model_path = "~/.cache/k-rag/models/bge-m3-turkish-legal-selimkeskin"

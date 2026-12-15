@@ -215,7 +215,7 @@ class _PGConn:
     def __init__(self):
         import psycopg2
 
-        self._con = psycopg2.connect(host=PG_HOST, port=PG_PORT, dbname=PG_DB, user=PG_USER)
+        self._con = psycopg2.connect(**config.pg_kwargs())
         self._con.autocommit = False
 
     def execute(self, sql, params=None):
@@ -4659,7 +4659,7 @@ def cmd_kb_route(a) -> int:
         }
         con.close()
         con = psycopg2.connect(
-            f"host={config.PG_HOST} port={config.PG_PORT} dbname=hukuk user={config.PG_USER}"
+            config.pg_dsn("hukuk")
         )
         cur = con.cursor()
         cur.execute("SELECT count(*) FROM normative_units")
@@ -4670,7 +4670,7 @@ def cmd_kb_route(a) -> int:
         }
         con.close()
         con = psycopg2.connect(
-            f"host={config.PG_HOST} port={config.PG_PORT} dbname=bellek user={config.PG_USER}"
+            config.pg_dsn("bellek")
         )
         cur = con.cursor()
         cur.execute("SELECT count(*) FROM bellek")

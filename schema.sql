@@ -2,7 +2,7 @@
 -- PostgreSQL database dump
 --
 
-\restrict mRkmXS7Sn7lehchSQSdfCmUzGemmkL2cHc1dv709KZsBtQRuZFRdNsfItMnmWcV
+\set ON_ERROR_STOP on
 
 -- Dumped from database version 18.7
 -- Dumped by pg_dump version 18.7
@@ -662,5 +662,4 @@ CREATE TRIGGER fihrist_au AFTER UPDATE OF baslik, metin ON public.bellek FOR EAC
 -- PostgreSQL database dump complete
 --
 
-\unrestrict mRkmXS7Sn7lehchSQSdfCmUzGemmkL2cHc1dv709KZsBtQRuZFRdNsfItMnmWcV
 

@@ -920,7 +920,7 @@ def pool_graph(
     seed_id: int | str,
     hub_threshold: int = DEFAULT_HUB_THRESHOLD,
 ) -> dict[int, float]:
-    from krag_graph import graph_query
+    from .krag_graph import graph_query
 
     seed = _seed_id(con, seed_id)
     if seed is None:
@@ -967,7 +967,7 @@ def pool_ppr(con: sqlite3.Connection, seed_id: int | str, top_n: int = 20) -> di
     seed'e yakınlık + graph yapısı (ortak entity + ledger kenarları) birleşir.
     Döndürür: {record_id: ppr_skor} (top-N).
     """
-    from krag_graph import ppr_rank
+    from .krag_graph import ppr_rank
 
     seed = _seed_id(con, seed_id)
     if seed is None:
@@ -979,7 +979,7 @@ def pool_ppr(con: sqlite3.Connection, seed_id: int | str, top_n: int = 20) -> di
 
 
 def pool_temporal(con: sqlite3.Connection, konu: str, tarih: str | None = None) -> dict[int, float]:
-    from krag_temporal import kesit
+    from .krag_temporal import kesit
 
     r = kesit(con, konu=konu, tarih=tarih)
     if r["no_match"]:
@@ -1495,7 +1495,7 @@ def kapis_mi(
             # "17 Eyl'de X neydi?" → T anında geçerli uç = valid_from ≤ T ve
             # (valid_to YOK veya > T) olan kayıt. Tarih + nesne birimi birlikte:
             # nesneyi taşıyan (başlık/metin) + o anda geçerli olan kayıt.
-            from krag_temporal import parse_tarih as _pt
+            from .krag_temporal import parse_tarih as _pt
 
             t_yil, t_ay, t_gun = tp.split("-")
             t_son = f"{t_yil}-{t_ay}-{int(t_gun):02d}T23:59"
@@ -1513,8 +1513,8 @@ def kapis_mi(
         # 'ŞİMDİ' için geçerli mi? (valid_from ≤ şimdi ve valid_to yok/sonra).
         # Kayıt tarihi YALNIZ buhar: "kararı ne zaman aldı?" sorusunda cevap,
         # kararın verildiği andaki geçersiz uçtur (temporal kanal, madde 1.2).
-        from krag_temporal import parse_tarih as _pt
-        from krag_temporal import simdi_naive as _simdi
+        from .krag_temporal import parse_tarih as _pt
+        from .krag_temporal import simdi_naive as _simdi
 
         row = cache.con.execute(
             "SELECT valid_from, valid_to FROM bellek WHERE id=?", (rid,)
@@ -2248,7 +2248,7 @@ def ets_sorgu(
         # hub gurusunu azaltir). Cok kucuk toplulukta daraltma yapma.
         nesneler = [b["deger"] for b in birimler if b["tip"] == "nesne" and b.get("deger")]
         if len(nesneler) >= 2:
-            import krag_graphrag as _gr
+            from . import krag_graphrag as _gr
 
             bolge = _gr.tagchain_bolge(con, nesneler)
             if bolge:
@@ -2301,7 +2301,7 @@ def ets_sorgu(
         )
 
         # 3.5 (4.4) Katman genişletmesi: çok katmanlı sorgularda ≥3 tip garanti
-        import krag_fihrist as _kf
+        from . import krag_fihrist as _kf
 
         sonuc["kume"] = _kf.katman_genisletme(con, sonuc["kume"], adaylar)
 

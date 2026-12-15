@@ -30,29 +30,43 @@ def denetle(ad: str, kosul: bool) -> None:
     print(f"  {'PASS' if kosul else 'FAIL'}: {ad}")
 
 
-# PG = tek kaynak (canli bellek DB'si @5437); testler salt-okunur.
-# SQLite bellek.db artik test fixture'i degil — salt-okunur arsip.
+# PG = tek kaynak (docker compose; KRAG_PG_* ile port/kullanici/sifre).
+# Demo seed (demo/seed.py) atlasindaki sentetik "Atlas" projesi uzerinde
+# kosar; testler salt-okunurdur.
 con = krag_pg.pg_baglanti()
+
+
+def _demo_id(parola: str) -> int:
+    """Demo kaydin ID'sini baslik anahtar kelimesiyle bul (seed deterministik)."""
+    row = con.execute(
+        "SELECT id FROM bellek WHERE baslik LIKE ? ORDER BY id LIMIT 1",
+        (f"%{parola}%",),
+    ).fetchone()
+    assert row is not None, f"demo kayit bulunamadi: {parola!r}"
+    return int(row[0])
+
+ID_RAF = _demo_id("önbellek kararı güncellendi")
+ID_KAP = _demo_id("önbellek kararı (20 Şub)")
 
 # ----------------------------------------------------------------------
 # ROUTER — kural önceliği + istisnalar (gerçek DB; llm=False)
 # ----------------------------------------------------------------------
 print("ROUTER")
-r = kr.route("PagedKV ile bağlantılı diğer kayıtlar neler?", llm=False)
+r = kr.route("Atlas motoru ile bağlantılı diğer kayıtlar neler?", llm=False)
 denetle("R2: ilişki + entity → graph", r["tip"] == "graph" and r["kural"] == "R2")
 denetle("R2: entity listesi dolu", len(r["entityler"]) >= 1)
 
-r = kr.route("PagedKV kararı ne zaman alındı?", llm=False)
+r = kr.route("Atlas motoru kararı ne zaman alındı?", llm=False)
 denetle("R3: zaman + entity → temporal", r["tip"] == "temporal" and r["kural"] == "R3")
 
-r = kr.route("K-RAG V1 kapandı mı?", llm=False)
+r = kr.route("Atlas motoru önbellek kapandı mı?", llm=False)
 denetle(
     "R1→R4 istisna: durum sorusu → centroid",
     r["tip"] == "centroid" and r["kural"] == "R4",
 )
 denetle("R1 istisnasında düşük_güven YOK (deterministik kural)", r["düşük_güven"] is False)
 
-r = kr.route("hafiza-sistem konusunda ne var?", llm=False)
+r = kr.route("atlas-projesi konusunda ne var?", llm=False)
 denetle("R5: konu + üst-düzey → tree", r["tip"] == "tree" and r["kural"] == "R5")
 denetle("R5: konu_adı dolu", r["konu_adı"] is not None)
 
@@ -82,13 +96,13 @@ denetle(
 print("ETS")
 
 # E-01: graph havuzu — int seed ve string entity; çökme YOK
-pool_int = ets.pool_graph(con, 1230)
+pool_int = ets.pool_graph(con, ID_RAF)
 denetle(
     "E-01: pool_graph(int seed) çalışır + seed havuzda",
-    1230 in pool_int and len(pool_int) > 1,
+    ID_RAF in pool_int and len(pool_int) > 1,
 )
 
-pool_str = ets.pool_graph(con, "PagedKV")
+pool_str = ets.pool_graph(con, "Atlas motoru")
 denetle(
     "E-01: pool_graph(string entity) çalışır (ValueError YOK)",
     isinstance(pool_str, dict),
@@ -102,37 +116,37 @@ pool_yok = ets.pool_graph(con, "olmayan-entity-xyz")
 denetle("E-01: çözülmez entity → boş havuz (çökme yok)", pool_yok == {})
 
 # E-10: temporal havuz — en yeni = 1.0
-pool_t = ets.pool_temporal(con, "hafiza-sistem")
+pool_t = ets.pool_temporal(con, "atlas-projesi")
 if pool_t:
     en_yeni = max(pool_t, key=pool_t.get)
     en_eski = min(pool_t, key=pool_t.get)
     denetle("E-10: temporal havuzda en yeni skor 1.0", pool_t[en_yeni] == 1.0)
     denetle("E-10: en eski skor < en yeni", pool_t[en_eski] < pool_t[en_yeni])
 else:
-    denetle("E-10: temporal havuz (hafiza-sistem dolu)", False)
+    denetle("E-10: temporal havuz (atlas-projesi dolu)", False)
 
 # Seçim döngüsü: karşılanamayan birim → uyarı; durum birimi T6
 # (PG = tek kaynak; fixture kayıtlar SQLite arşivine özgüydü — PG'de aynı
 #  sorgu geçerli bir küme üretir, çelişki denetimi çalışır)
-sonuc = ets.ets_sorgu("K-RAG V1 kapandı mı?", kanal="bm25", top=50)
+sonuc = ets.ets_sorgu("Atlas motoru önbellek kapandı mı?", kanal="bm25", top=50)
 kume = [k["id"] for k in sonuc["kume"]]
 denetle("T6: durum sorusu → küme non-empty (PG)", len(kume) >= 1)
 denetle("T6: celiskii denetimi çalıştı (alan mevcut)", "celiskiler" in sonuc)
 
-sonuc = ets.ets_sorgu("K-RAG V1 neden askıya alındı ve önceki durum neydi?", kanal="bm25", top=50)
+sonuc = ets.ets_sorgu("Atlas motoru neden RAFTA'ya alındı ve önceki durum neydi?", kanal="bm25", top=50)
 kume = [k["id"] for k in sonuc["kume"]]
 denetle("T1: çok-parçalı → küme non-empty (PG)", len(kume) >= 1)
 
 # Zincir (T2/K6): seed=1304 → 1302+1303
-sonuc = ets.ets_sorgu("zinciri ne?", kanal="graph", hedef=1304, top=50)
+sonuc = ets.ets_sorgu("zinciri ne?", kanal="graph", hedef=ID_RAF, top=50)
 kume = [k["id"] for k in sonuc["kume"]]
 denetle(
-    "T2: zincir sorusu → 1302+1303+1304 kümede (K6 gold)",
-    all(i in kume for i in (1302, 1303, 1304)),
+    "T2: zincir sorusu → önbellek zinciri (KAPATILDI+RAFTA) kümede",
+    ID_KAP in kume and ID_RAF in kume,
 )
 
 # Hard cap
-sonuc = ets.ets_sorgu("PagedKV", kanal="graph", hedef=1230, top=50)
+sonuc = ets.ets_sorgu("Atlas motoru", kanal="graph", hedef=ID_RAF, top=50)
 denetle("Hard cap (E1=50): küme ≤ 50", len(sonuc["kume"]) <= ets.HARD_CAP)
 
 # ----------------------------------------------------------------------
@@ -158,14 +172,14 @@ else:
 deg = kg.get_entity_degrees(con)
 hub = max(deg, key=deg.get) if deg else None
 denetle(
-    "Hub filtresi: en yüksek dereceli entity listelenir (PagedKV sınıfı)",
-    hub is not None and deg[hub] > 20,
+    "Hub filtresi: en yüksek dereceli entity listelenir (demo ölçeğinde)",
+    hub is not None and deg[hub] >= 5,
 )
 
 # E-07: zincir_kontrolu — kenar YOKSA kopuk=True; varken bileşen kontrolü
-z = kg.zincir_kontrolu(con, [1302, 1303])
-denetle("Zincir: 1302-1303 arası kenar bulundu", len(z["zincirler"]) >= 1)
-z2 = kg.zincir_kontrolu(con, [1, 999999 if False else 1410])
+z = kg.zincir_kontrolu(con, [ID_KAP, ID_RAF])
+denetle("Zincir: önbellek zinciri kenarları bulundu", len(z["zincirler"]) >= 1)
+z2 = kg.zincir_kontrolu(con, [1, 999999])
 # 1 ve 1410 arasında kenar yoksa kopuk=True (kenar yok = kopuk)
 denetle("E-07: kenarsız çift → kopuk=True", z2["kopuk"] is True)
 
@@ -173,7 +187,7 @@ denetle("E-07: kenarsız çift → kopuk=True", z2["kopuk"] is True)
 # TEMPORAL — kesit + historical eleme
 # ----------------------------------------------------------------------
 print("TEMPORAL")
-r = kt.kesit(con, konu="hafiza-sistem")  # "şimdi"
+r = kt.kesit(con, konu="atlas-projesi")  # "şimdi"
 denetle(
     "T3: 'şimdi' kesitinde historical YOK",
     all(k["status"] == "active" for k in r["kesit"]),
@@ -204,7 +218,7 @@ _format_ok = bool(_deneme) and all(
 _baslik_ok = all(re.match(r"^# .+ \(\d+\)$", s) for s in _satirlar if s.startswith("#"))
 denetle("S3: format — satır biçimi 'id tip başlık≤60' (M125 invariant)", _format_ok)
 denetle("S3: format — konu başlığı '# ad (n)' (M125 invariant)", _baslik_ok)
-denetle("S3: içerik boş değil (M125 invariant)", len(_deneme) > 100)
+denetle("S3: içerik boş değil (M125 invariant)", len(_deneme) > 10)
 
 bolgeler = [r["ad"] for r in con.execute("SELECT ad FROM bolgeler")]
 if bolgeler:
@@ -222,7 +236,9 @@ denetle(
 print("YAZMA")
 from krag import krag_yazma as ky  # noqa: E402
 
-bulunan = ky.entity_cikar_deterministik(con, "PagedKV pool VRAM kullanımı", "Test başlığı PagedKV")
+bulunan = ky.entity_cikar_deterministik(
+    con, "Atlas motoru önbellek VRAM kullanımı", "Test başlığı Atlas motoru"
+)
 # Varyant birleştirme: 'pagedkv'/'PAGEDKV'/'PagedKV' tek form olmalı
 lower_kume = {b.lower() for b in bulunan}
 denetle(
@@ -230,8 +246,8 @@ denetle(
     len(bulunan) == len(lower_kume),
 )
 denetle(
-    "Entity çıkarımı: PagedKV metni → PagedKV formu (mevcut DB adıyla)",
-    any(b.lower() == "pagedkv" for b in bulunan),
+    "Entity çıkarımı: Atlas motoru metni → mevcut DB entity adıyla",
+    any(b.lower() == "atlas motoru" for b in bulunan),
 )
 # T3: V2 5120/pmem/8080-embed yolu temizlendi (15 Ara, id=21469 kapsami);
 # aktif embed boyutu 1024 (selimkeskin/daemon :8091). Regresyon: eski yol donmemeli.
@@ -253,7 +269,7 @@ denetle(
 print("D3.2 DÜZELTME")
 denetle(
     "cok_kavram_mi: tekil ≥3-token + BİREBİR entity → False (R1 korunur)",
-    kr.cok_kavram_mi("PagedKV pool kararı neydi?", ["PagedKV"]) is False,
+    kr.cok_kavram_mi("Atlas motoru kararı neydi?", ["Atlas motoru"]) is False,
 )
 denetle(
     "cok_kavram_mi: virgülle ayrılmış ≥2 kavram → True",
@@ -263,20 +279,20 @@ denetle(
     "cok_kavram_mi: tekil 3-token + entity YOK → True (adres merdiveni)",
     kr.cok_kavram_mi("haczedilemeyen mal türleri nelerdir", []) is True,
 )
-r = kr.route("PagedKV pool kararı neydi?", llm=False)
+r = kr.route("Atlas motoru kararı neydi?", llm=False)
 denetle(
-    "route: 'PagedKV pool kararı neydi?' → R1 tag (regresyon çapası; eski: centroid/R4)",
+    "route: 'Atlas motoru kararı neydi?' → R1 tag (regresyon çapası; eski: centroid/R4)",
     r["tip"] == "tag" and r["kural"] == "R1",
 )
-r = kr.route("VRAM guard değeri ne kadar?", llm=False)
+r = kr.route("Atlas motoru benchmark skoru ne kadar?", llm=False)
 denetle(
-    "route: 'VRAM guard değeri ne kadar?' → R1 tag (regresyon çapası)",
+    "route: 'Atlas motoru benchmark skoru ne kadar?' → R1 tag (regresyon çapası)",
     r["tip"] == "tag" and r["kural"] == "R1",
 )
-birimler = ets.parse_gereksinimler("PagedKV pool kararı neydi?", con)
+birimler = ets.parse_gereksinimler("Atlas motoru kararı neydi?", con)
 denetle(
     "parse_gereksinimler: birebir entity içeren tekil sorguda nesne birimi VAR (eski: bastırılmış)",
-    any(b["tip"] == "nesne" and b["deger"].lower().startswith("pagedkv") for b in birimler),
+    any(b["tip"] == "nesne" and b["deger"].lower().startswith("atlas motoru") for b in birimler),
 )
 
 # ----------------------------------------------------------------------
@@ -294,13 +310,13 @@ for komut, ad in [
     (["zaman", "--son", "2"], "zaman (olay çizelgesi)"),
     (["controller"], "controller (yaşam döngüsü)"),
     (["ara", "konsolidasyon"], "ara (BM25 araması)"),
-    (["liste", "hafiza-sistem"], "liste (sınıf görünümü)"),
-    (["krag", "PagedKV pool kararı"], "krag (deterministik ETS)"),
-    (["zincir", "859"], "zincir (üretim DAG)"),
-    (["claim-evidence", "887"], "claim-evidence (CEB)"),
-    (["dogrula", "859", "1130"], "dogrula (yanıt doğrulama)"),
-    (["kb-route", "TCK 106 nedir"], "kb-route (çapraz-KB)"),
-    (["zaman-durum", "hukuk-corpus"], "zaman-durum (point-in-time)"),
+    (["liste", "atlas-projesi"], "liste (sınıf görünümü)"),
+    (["krag", "Atlas motoru kararı"], "krag (deterministik ETS)"),
+    (["zincir", str(ID_RAF)], "zincir (üretim DAG)"),
+    (["claim-evidence", str(ID_KAP)], "claim-evidence (CEB)"),
+    (["dogrula", str(ID_RAF), str(ID_KAP)], "dogrula (yanıt doğrulama)"),
+    (["kb-route", "Atlas motoru nedir"], "kb-route (çapraz-KB)"),
+    (["zaman-durum", "atlas-projesi"], "zaman-durum (point-in-time)"),
     (["konsolidasyon"], "konsolidasyon (dry-run)"),
     (["istatistik"], "istatistik"),
 ]:

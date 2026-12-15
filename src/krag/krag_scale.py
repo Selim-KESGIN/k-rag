@@ -155,7 +155,7 @@ def gold_kosum() -> dict:
       5) contradiction handling → çelişki uyarısı üretilen sorgularda her iki taraf kümede
       6) historical reasoning → zaman birimli sorgularda temporal uyum (zaman birimi karşılandı)
     """
-    import krag_ets as ets
+    from . import krag_ets as ets
 
     gold_path = config.artefakt_dir() / "gold_matris_60.jsonl"
     if not gold_path.exists():
