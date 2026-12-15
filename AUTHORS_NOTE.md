@@ -1,57 +1,31 @@
-# Author's note — why k-rag exists
+# Author's note
 
-> *"yapay zeka ile çalışırken geçmiş demek session geçmişi demek değildir.
-> session gürültü ile doludur. projelerde çalışılır. olay günlükleri olur,
-> kararlar alınır, tespitler, timeline…"*
->
-> — "when working with AI, *the past* is not the session log. sessions are
-> full of noise. real work has projects — event logs, decisions, findings,
-> timelines." (from my first note on the idea, October 2026)
+LLMs wake up from every conversation knowing nothing. Six months of
+debugging, decisions and dead ends — and the next session starts from zero. I
+have watched my own agents repeat experiments they had already failed,
+contradict decisions they themselves had made, and argue with facts they
+"knew" last week.
 
-I did not build k-rag to store more. I built it to give software what it has
-never had: **a past.**
+The first fix was mechanical: give the model more context. I built PagedKV,
+which kept gigabytes of project history on disk and injected it into the
+prompt. The model could recite anything from that disk. It still failed. A
+list of facts is not understanding — the facts had no relationships, no order,
+no record of which one replaced which. More context did not make the agent
+wiser.
 
-The road here had many turns. My earliest plan, in July 2026, rested on a
-single sentence: *intelligence and knowledge are different things — the model
-thinks, the graph remembers.* A model should not memorize the world; it should
-learn to reason over a world it can query.
+The second fix was structural, and it is k-rag. Memory should not be a pile of
+text retrieved by similarity. It should be a record of what happened:
+decisions with their reasons, findings with their evidence, changes that mark
+what they replaced, dates attached to everything. An agent that asks *"what
+did we decide in September, and why did it change?"* should get a verifiable
+answer, not a plausible paragraph.
 
-Before k-rag there was **PagedKV**: enormous context parked on disk, poured
-into the model at prompt time — learning without training. It worked,
-mechanically. The model *knew* everything on disk, and understood almost none
-of it. The failure was quiet but total: **the facts had no relationships.** A
-thousand facts with nothing between them are not memory; they are inventory.
-Reasoning does not live inside stored data — it happens *between* the facts.
+That is what this project is: giving an agent a past it can reason about —
+not a bigger context window.
 
-That failure taught me everything. Memory is not storage.
-**Memory is structure across time.**
-
-k-rag is built on three convictions:
-
-**Every record knows when it was true.** "What was true on 2026-09-17?" and
-"what did the system know that day?" are different questions, and both deserve
-real answers. Yesterday's truth is not a bug to overwrite; it is history to
-keep.
-
-**Contradictions are information.** When new evidence disagrees with an old
-belief, k-rag marks the tension instead of silently choosing a winner.
-Sometimes the contradiction *is* the most valuable record in the database.
-
-**Measure it, or it didn't happen.** Nothing in this repository shipped on a
-promise. Every feature carries a run, a number, or a failure that forced it.
-The system grew from measured breakdowns, not from ideas: the day an agent
-could not answer *"which phase are we in?"* after a context compaction was the
-day the event timeline was born.
-
-k-rag is where my projects converge — KV-cache experiments, external memory,
-legal knowledge graphs, Turkish-native search, even the embedding models
-trained for this purpose. One problem, many attempts:
-
-> *how does a machine that learns nothing between conversations become a
-> colleague that remembers?*
-
-This is not a finished product, and I will not pretend it is. The public audit
-says otherwise — 81 verified, 20 open, 28 not yet built. That honesty is not a
-disclaimer. It is part of the design.
+k-rag is the current form of a longer effort that includes KV-cache
+experiments, legal knowledge graphs and Turkish-language search models. It is
+not finished; the audit published in this repository says exactly what is
+verified and what is not.
 
 — **Selim Keskin**, December 2026
