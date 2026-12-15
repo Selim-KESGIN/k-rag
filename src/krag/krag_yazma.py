@@ -40,20 +40,15 @@ Kullanım:
 import hashlib
 import re
 import sqlite3
-import sys
 import time
-from pathlib import Path
 
-PROJ = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PROJ / "lib"))
+from . import config  # noqa: E402
+from . import krag_pg  # noqa: E402
 
-import krag_pg  # noqa: E402
-import krag_sabitler as ks  # noqa: E402
-
-# E-09 tek kaynak: ks.db_yolu() — KRAG_DB env override'ı V2 zincirinin geri
+# E-09 tek kaynak: config.db_yolu() — KRAG_DB env override'ı V2 zincirinin geri
 # kalanıyla (router/ets/fihrist) aynı DB'yi kullanır; varsayılan = proje bellek.db.
-DB_PATH = ks.db_yolu()
-LOG_PATH = PROJ / "tmp" / "yazma.log"
+DB_PATH = config.db_yolu()
+LOG_PATH = config.log_path("yazma.log")
 HUB_ESIK = 20  # E15 (dondurulmuş; FAZ 3 kapanış ölçümüyle revize edilebilir)
 # T1 sınırı (plan: ≤50) — ölçümle genişletme kararı D-listede (23 Eyl):
 # Hub entity'ler (PagedKV=109, VRAM=69 derece) yeni kayıtla 45-100 kenar üretir;
@@ -99,16 +94,12 @@ def ad_toks(text: str) -> set[str]:
         if w.lower() in _AD_STOP:
             continue
         rakam = any(c.isdigit() for c in w)
-        if (len(w) >= 3 or (len(w) >= 2 and rakam)) and (
-            w[0].isupper() or "-" in w or rakam
-        ):
+        if (len(w) >= 3 or (len(w) >= 2 and rakam)) and (w[0].isupper() or "-" in w or rakam):
             out.add(w)
     return out
 
 
-def entity_cikar_deterministik(
-    con: sqlite3.Connection, metin: str, baslik: str
-) -> list[str]:
+def entity_cikar_deterministik(con: sqlite3.Connection, metin: str, baslik: str) -> list[str]:
     """Yeni kaydın entity'leri (deterministik):
     1) metin+başlıktaki ad_toks'ları
     2) `entiteler` tablosundaki MEVCUT adlarla birebir eşleşme (word-boundary,
@@ -138,10 +129,7 @@ def entity_cikar_deterministik(
         # En sık olanı seç; eşitlikte = entiteler tablosundaki mevcut form
         en_sik = max(varyantlar, key=lambda v: (varyantlar.count(v), v in mevcut))
         sonuc.append(en_sik)
-    log(
-        f"yazma: entity çıkarımı — ham eşleşen={len(bulunan)}, "
-        f"varyant birleşik={len(sonuc)}"
-    )
+    log(f"yazma: entity çıkarımı — ham eşleşen={len(bulunan)}, " f"varyant birleşik={len(sonuc)}")
     return sorted(set(sonuc))
 
 
@@ -150,9 +138,7 @@ def entity_cikar_deterministik(
 # ----------------------------------------------------------------------
 
 
-def kenar_oneri(
-    con: sqlite3.Connection, yeni_id: int, metin: str, baslik: str
-) -> list[dict]:
+def kenar_oneri(con: sqlite3.Connection, yeni_id: int, metin: str, baslik: str) -> list[dict]:
     """Yeni kaydın mevcut kayıtlarla olası ilişkileri (A-MEM dynamic linking).
 
     Dönüş: [{'kayit': id, 'tip': rel_type, 'gerekce': str}, ...]
@@ -160,9 +146,7 @@ def kenar_oneri(
     oneriler = []
     # Aynı konuda, en yakın tarihli (önceki) kayıtlar — supersedes/contradicts
     # adayı olacak kayıtlar bunlardır.
-    konu = con.execute("SELECT konu FROM bellek WHERE id=?", (yeni_id,)).fetchone()[
-        "konu"
-    ]
+    konu = con.execute("SELECT konu FROM bellek WHERE id=?", (yeni_id,)).fetchone()["konu"]
     rows = con.execute(
         """
         SELECT b.id, b.baslik, b.tarih FROM bellek b
@@ -254,9 +238,7 @@ def entity_kenar_yaz(
             (ent, ent),
         ).fetchone()[0]
         if derece + 1 > HUB_ESIK:
-            log(
-                f"yazma: yeni_hub={ent}({derece + 1}) — E15 eşiği ({HUB_ESIK}) aşılıyor"
-            )
+            log(f"yazma: yeni_hub={ent}({derece + 1}) — E15 eşiği ({HUB_ESIK}) aşılıyor")
         ent_bilgi.append((ent, derece))
         # entiteler tablosuna kayıt (zaten varsa yok say; turum zorunlu alan)
         try:
@@ -335,9 +317,7 @@ def entity_kenar_yaz(
 DUP_ESEK = 0.9  # BM25 skor eşiği: ≥ bu değer = duplicate adayı
 
 
-def konsolidasyon(
-    con: sqlite3.Connection, kayit_id: int, oneriler: list[dict], onay: bool
-) -> dict:
+def konsolidasyon(con: sqlite3.Connection, kayit_id: int, oneriler: list[dict], onay: bool) -> dict:
     """B10 Konsolidasyon: yazma lifecycle'ına otomatik konsolidasyon adımı.
 
     (1) Duplicate tespiti: Yeni kaydın metin+başlığı ile BM25 havuzu;
@@ -349,9 +329,7 @@ def konsolidasyon(
     """
     from krag_ets import pool_bm25
 
-    r = con.execute(
-        "SELECT baslik, metin FROM bellek WHERE id=?", (kayit_id,)
-    ).fetchone()
+    r = con.execute("SELECT baslik, metin FROM bellek WHERE id=?", (kayit_id,)).fetchone()
     if not r:
         return {"duplicate_oneri": [], "historical_yapilan": []}
     sorgu = f"{r['baslik'] or ''} {r['metin'] or ''}"[:500]
@@ -384,9 +362,7 @@ def konsolidasyon(
     # (1.5) B12 hash tabanlı degisiklik tespiti: kayit icerigi degistiyse
     # hash guncelle + log (veri butunlugu; 11 Eki)
     hash_degisti = False
-    mevcut_hash = con.execute(
-        "SELECT hash FROM bellek WHERE id=?", (kayit_id,)
-    ).fetchone()
+    mevcut_hash = con.execute("SELECT hash FROM bellek WHERE id=?", (kayit_id,)).fetchone()
     # B12: hash = SHA-256(baslik\nmetin) — doldurma ile ayni format (tutarli)
     hash_icerik = f"{r['baslik'] or ''}\n{r['metin'] or ''}"
     yeni_hash = hashlib.sha256(hash_icerik.encode("utf-8")).hexdigest()
@@ -448,8 +424,7 @@ def topluluk_temsil_guncelle(con, kayit_id: int, bagli_idler: list[int]) -> dict
             if tno not in stale_yapilan:
                 stale_yapilan.append(tno)
                 con.execute(
-                    "UPDATE bellek_topluluklar SET durum='stale' "
-                    "WHERE topluluk_no=?",
+                    "UPDATE bellek_topluluklar SET durum='stale' " "WHERE topluluk_no=?",
                     (tno,),
                 )
 

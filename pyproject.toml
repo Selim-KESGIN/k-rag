@@ -1,0 +1,61 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "k-rag"
+version = "0.1.0"
+description = "Bitemporal agent memory on a single PostgreSQL — hybrid retrieval (BM25 + vector + graph + temporal) with MCP server"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Selim Keskin" }]
+keywords = ["rag", "memory", "agent", "bitemporal", "postgres", "pgvector", "mcp"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Database",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "psycopg2-binary>=2.9.9",
+    "numpy>=1.26",
+    "networkx>=3.0",
+    "sentence-transformers>=6.1,<7",  # model artifact created with 6.1.0
+]
+
+[project.optional-dependencies]
+mcp = ["mcp>=1.0"]
+dev = ["ruff", "black", "isort", "mypy"]
+
+[project.scripts]
+krag = "krag.cli:main"
+krag-embed-daemon = "krag.krag_embed_daemon:main"
+
+[project.urls]
+Homepage = "https://github.com/SelimKeskin/k-rag"
+Documentation = "https://github.com/SelimKeskin/k-rag/blob/main/README.md"
+Issues = "https://github.com/SelimKeskin/k-rag/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.black]
+line-length = 100
+
+[tool.isort]
+profile = "black"
+
+[tool.mypy]
+ignore_missing_imports = true
+files = ["src"]
+# tests/ script'leridir (bilerek tip gürültülü); CI yalniz src'i tipeler.

@@ -15,7 +15,7 @@ Kabul testleri:
   T4: Eşik aşımı senaryosu (+250 sahte kayıt) → recall regresyonu tetiklenir
 
 Kullanım:
-    /home/gm/_python_venv/bin/python lib/krag_scale.py [--no-gold] [--json artefakt/x.json]
+    python -m krag.krag_scale.py [--no-gold] [--json artefakt/x.json]
 """
 
 import argparse
@@ -25,13 +25,12 @@ import sys
 import time
 from pathlib import Path
 
-PROJ = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PROJ / "lib"))
-
-import krag_pg  # noqa: E402
 import numpy as np  # noqa: E402
 
-DB_PATH = PROJ / "bellek.db"
+from . import config  # noqa: E402
+from . import krag_pg  # noqa: E402
+
+DB_PATH = config.db_yolu()
 SIMULE_N = 13_000
 TOP_K = 20  # pool slot sayısı (plan F16: "10-50 nesne"; dondurulmuş 20)
 
@@ -158,7 +157,7 @@ def gold_kosum() -> dict:
     """
     import krag_ets as ets
 
-    gold_path = PROJ / "artefakt" / "gold_matris_60.jsonl"
+    gold_path = config.artefakt_dir() / "gold_matris_60.jsonl"
     if not gold_path.exists():
         return {"hata": "gold_matris_60.jsonl yok"}
     satirlar = [
@@ -325,7 +324,7 @@ def esik_kontrol(con: sqlite3.Connection) -> dict:
     geçilmediyse koşu ATLANIR ve son durum raporlanır."""
     import json as _json
 
-    durum_dosyasi = PROJ / "artefakt" / "krag_scale_esik.json"
+    durum_dosyasi = config.artefakt_dir() / "krag_scale_esik.json"
     n_simdi = con.execute("SELECT COUNT(*) FROM bellek").fetchone()[0]
     son_kosum = 0
     if durum_dosyasi.exists():
@@ -345,12 +344,8 @@ def esik_kontrol(con: sqlite3.Connection) -> dict:
 
 
 def main() -> int:
-    p = argparse.ArgumentParser(
-        description="K-RAG V2 FAZ 7: mekanizma kanıtı + recall regresyonu"
-    )
-    p.add_argument(
-        "--no-gold", action="store_true", help="gold koşusunu atlama (yalnız T2/T3)"
-    )
+    p = argparse.ArgumentParser(description="K-RAG V2 FAZ 7: mekanizma kanıtı + recall regresyonu")
+    p.add_argument("--no-gold", action="store_true", help="gold koşusunu atlama (yalnız T2/T3)")
     p.add_argument("--json", default=None, help="artefakt çıktısı (JSON)")
     a = p.parse_args()
 
@@ -399,15 +394,11 @@ def main() -> int:
         if not a.no_gold and esik["esik_250"]:
             log("gold matris koşusu başlıyor (60 soru, deterministik)...")
             gold = gold_kosum()
-            altinlar = [
-                v.get("gecerli", False)
-                for k, v in gold.items()
-                if k.startswith("kriter_")
-            ]
+            altinlar = [v.get("gecerli", False) for k, v in gold.items() if k.startswith("kriter_")]
             gold["tumu_gecerli"] = all(altinlar)
             rapor["T1_baseline"] = gold
             # Eşik durumunu güncelle (sonraki koşu +250 sonra tetiklenir)
-            esik_dosyasi = PROJ / "artefakt" / "krag_scale_esik.json"
+            esik_dosyasi = config.artefakt_dir() / "krag_scale_esik.json"
             esik_dosyasi.write_text(
                 json.dumps(
                     {
@@ -424,10 +415,8 @@ def main() -> int:
         out = {k: v for k, v in rapor.items()}
         print(json.dumps(out, indent=2, ensure_ascii=False, default=str))
         if a.json:
-            out_path = PROJ / a.json
-            out_path.write_text(
-                json.dumps(out, ensure_ascii=False, indent=2, default=str)
-            )
+            out_path = Path(a.json)
+            out_path.write_text(json.dumps(out, ensure_ascii=False, indent=2, default=str))
             log(f"artefakt yazıldı: {out_path}")
         return 0
     finally:

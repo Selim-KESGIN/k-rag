@@ -12,14 +12,14 @@ import sys
 from pathlib import Path
 
 PROJ = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PROJ / "lib"))
+sys.path.insert(0, str(PROJ / "src"))
 
-import krag_ets as ets  # noqa: E402
-import krag_fihrist as kf  # noqa: E402
-import krag_graph as kg  # noqa: E402
-import krag_pg  # noqa: E402
-import krag_router as kr  # noqa: E402
-import krag_temporal as kt  # noqa: E402
+from krag import krag_ets as ets  # noqa: E402
+from krag import krag_fihrist as kf  # noqa: E402
+from krag import krag_graph as kg  # noqa: E402
+from krag import krag_pg  # noqa: E402
+from krag import krag_router as kr  # noqa: E402
+from krag import krag_temporal as kt  # noqa: E402
 
 PASS: list[str] = []
 FAIL: list[str] = []
@@ -50,9 +50,7 @@ denetle(
     "R1→R4 istisna: durum sorusu → centroid",
     r["tip"] == "centroid" and r["kural"] == "R4",
 )
-denetle(
-    "R1 istisnasında düşük_güven YOK (deterministik kural)", r["düşük_güven"] is False
-)
+denetle("R1 istisnasında düşük_güven YOK (deterministik kural)", r["düşük_güven"] is False)
 
 r = kr.route("hafiza-sistem konusunda ne var?", llm=False)
 denetle("R5: konu + üst-düzey → tree", r["tip"] == "tree" and r["kural"] == "R5")
@@ -75,8 +73,7 @@ m = kr.EntityMatcher(["K-RAG", "K-RAG V1", "ba"])
 bulunan = m.match("K-RAG V1'in durumu ne?")
 denetle(
     "EntityMatcher: uzun ad kazandı, 'ba' → 'bağlantı' YANLIŞ eşleşme yok",
-    "k-rag v1" in [b.lower() for b in bulunan]
-    and "ba" not in [b.lower() for b in bulunan],
+    "k-rag v1" in [b.lower() for b in bulunan] and "ba" not in [b.lower() for b in bulunan],
 )
 
 # ----------------------------------------------------------------------
@@ -122,9 +119,7 @@ kume = [k["id"] for k in sonuc["kume"]]
 denetle("T6: durum sorusu → küme non-empty (PG)", len(kume) >= 1)
 denetle("T6: celiskii denetimi çalıştı (alan mevcut)", "celiskiler" in sonuc)
 
-sonuc = ets.ets_sorgu(
-    "K-RAG V1 neden askıya alındı ve önceki durum neydi?", kanal="bm25", top=50
-)
+sonuc = ets.ets_sorgu("K-RAG V1 neden askıya alındı ve önceki durum neydi?", kanal="bm25", top=50)
 kume = [k["id"] for k in sonuc["kume"]]
 denetle("T1: çok-parçalı → küme non-empty (PG)", len(kume) >= 1)
 
@@ -214,9 +209,7 @@ denetle("S3: içerik boş değil (M125 invariant)", len(_deneme) > 100)
 bolgeler = [r["ad"] for r in con.execute("SELECT ad FROM bolgeler")]
 if bolgeler:
     uye = kf.bolge_uyeligi(con, bolgeler[0])
-    denetle(
-        "Bölge üyeliği: ilk bölge canlı hesaplanır (liste döner)", isinstance(uye, list)
-    )
+    denetle("Bölge üyeliği: ilk bölge canlı hesaplanır (liste döner)", isinstance(uye, list))
 
 denetle(
     "Granül matrisi: R4 = ['fihrist'] (dondurulmuş)",
@@ -227,11 +220,9 @@ denetle(
 # YAZMA YOLU — madde 1.4 (ADIM 5): entity çıkarımı + varyant birleştirme
 # ----------------------------------------------------------------------
 print("YAZMA")
-import krag_yazma as ky  # noqa: E402
+from krag import krag_yazma as ky  # noqa: E402
 
-bulunan = ky.entity_cikar_deterministik(
-    con, "PagedKV pool VRAM kullanımı", "Test başlığı PagedKV"
-)
+bulunan = ky.entity_cikar_deterministik(con, "PagedKV pool VRAM kullanımı", "Test başlığı PagedKV")
 # Varyant birleştirme: 'pagedkv'/'PAGEDKV'/'PagedKV' tek form olmalı
 lower_kume = {b.lower() for b in bulunan}
 denetle(
@@ -285,10 +276,7 @@ denetle(
 birimler = ets.parse_gereksinimler("PagedKV pool kararı neydi?", con)
 denetle(
     "parse_gereksinimler: birebir entity içeren tekil sorguda nesne birimi VAR (eski: bastırılmış)",
-    any(
-        b["tip"] == "nesne" and b["deger"].lower().startswith("pagedkv")
-        for b in birimler
-    ),
+    any(b["tip"] == "nesne" and b["deger"].lower().startswith("pagedkv") for b in birimler),
 )
 
 # ----------------------------------------------------------------------
@@ -316,13 +304,13 @@ for komut, ad in [
     (["konsolidasyon"], "konsolidasyon (dry-run)"),
     (["istatistik"], "istatistik"),
 ]:
-    r = subprocess.run(
-        [sys.executable, str(PROJ / "bellek.py"), *komut],
+    proc = subprocess.run(
+        [sys.executable, "-m", "krag.cli", *komut],
         capture_output=True,
         text=True,
         timeout=120,
     )
-    denetle(f"CLI smoke: {ad} → exit 0", r.returncode == 0)
+    denetle(f"CLI smoke: {ad} → exit 0", proc.returncode == 0)
 
 print(f"\nSONUÇ: {len(PASS)} PASS, {len(FAIL)} FAIL" + (f" → {FAIL}" if FAIL else ""))
 con.close()

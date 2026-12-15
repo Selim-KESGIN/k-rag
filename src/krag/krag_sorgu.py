@@ -30,20 +30,17 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-PROJ = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PROJ / "lib"))
+from . import config  # noqa: E402
+from . import krag_pg  # noqa: E402
+from . import krag_ets as ets  # noqa: E402
+from . import krag_fihrist as kf  # noqa: E402
+from . import krag_router as kr  # noqa: E402
 
-import krag_ets as ets  # noqa: E402
-import krag_fihrist as kf  # noqa: E402
-import krag_pg  # noqa: E402
-import krag_router as kr  # noqa: E402
-import krag_sabitler as ks  # noqa: E402
-
-CHAT_URL = ks.CHAT_URL
+CHAT_URL = config.CHAT_URL
 # E-09 (23 Eyl): model adı TEK KAYNAK — llama-server'ın /v1/models çıktısından
 # canlı okunur (krag_sabitler.model_adi); 'default' alias'ı da çalışır ama açık
 # isim = sürüm değişikliğinde sessiz hata YOK.
-MODEL = ks.model_adi()
+MODEL = config.model_adi()
 
 SYSTEM_PROMPT = (
     "Sen bir bellek asistanısın. Aşağıda hafıza fihristi (S3 formatı: "
@@ -62,7 +59,7 @@ def log(msg: str) -> None:
 
 
 def _conn() -> sqlite3.Connection:
-    # KRAG_DB env override (Adım 4, hukuk K kolu) — tek kaynak ks.db_yolu()
+    # KRAG_DB env override (Adım 4, hukuk K kolu) — tek kaynak config.db_yolu()
     con = krag_pg.baglanti()
     return con
 
@@ -71,9 +68,7 @@ def fihrist_blok(con: sqlite3.Connection, kume_ids: list[int]) -> str:
     """S3 enjeksiyon bloğu: küme üyelerinin S3 satırları (dondurulmuş format)."""
     satirlar = []
     for rid in kume_ids:
-        r = con.execute(
-            "SELECT id, tip, konu, baslik FROM bellek WHERE id=?", (rid,)
-        ).fetchone()
+        r = con.execute("SELECT id, tip, konu, baslik FROM bellek WHERE id=?", (rid,)).fetchone()
         if r is None:
             continue
         kod = kf.TIP_KODU.get(r["tip"], "?")
@@ -131,9 +126,7 @@ def main() -> int:
     try:
         # 1) Router (sorgu tipi)
         rota = kr.route(a.sorgu, llm=False)
-        log(
-            f"router: tip={rota['tip']} kural={rota['kural']} konu={rota['konu_adı']!r}"
-        )
+        log(f"router: tip={rota['tip']} kural={rota['kural']} konu={rota['konu_adı']!r}")
 
         # 2) ETS küme seçimi (katman genişletmesi dahil)
         # Tip bazında HEDİF SÖZLEŞMESİ (E-01 / ADIM 1 — dokümante):
@@ -142,9 +135,7 @@ def main() -> int:
         #   temporal(R3)/tree(R5) → KONU ADI (router konu_adı)
         #   centroid    → None (BM25 havuzu)
         kanal = (
-            rota["tip"]
-            if rota["tip"] in ("bm25", "graph", "temporal", "tree", "tag")
-            else "bm25"
+            rota["tip"] if rota["tip"] in ("bm25", "graph", "temporal", "tree", "tag") else "bm25"
         )
         entityler: list[str] = rota.get("entityler") or []
         if kanal in ("graph", "tag"):
@@ -200,9 +191,7 @@ def main() -> int:
         if istenen:
             log(f"verbatim isteği: {istenen} → DB'den çekiliyor")
             metinler = {
-                rid: con.execute(
-                    "SELECT metin FROM bellek WHERE id=?", (rid,)
-                ).fetchone()["metin"]
+                rid: con.execute("SELECT metin FROM bellek WHERE id=?", (rid,)).fetchone()["metin"]
                 for rid in istenen
                 if con.execute("SELECT 1 FROM bellek WHERE id=?", (rid,)).fetchone()
             }
@@ -225,10 +214,8 @@ def main() -> int:
         print(zincir["llm"]["cevap"])
 
         if a.json:
-            out = PROJ / a.json
-            out.write_text(
-                json.dumps(zincir, ensure_ascii=False, indent=2, default=str)
-            )
+            out = Path(a.json)
+            out.write_text(json.dumps(zincir, ensure_ascii=False, indent=2, default=str))
             log(f"artefakt yazıldı: {out}")
         return 0
     finally:

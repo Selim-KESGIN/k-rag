@@ -42,19 +42,18 @@ import json
 import math
 import re
 import sqlite3
-import sys
 import time
 from datetime import datetime
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
 # KRAG_DB env override
-import krag_pg  # noqa: E402 (Adım 4, hukuk K kolu) — tek kaynak ks.db_yolu();
-import krag_sabitler as ks  # noqa: E402
-from krag_graph import DEFAULT_HUB_THRESHOLD, zincir_kontrolu  # noqa: E402
-from krag_router import TIME_PATTERNS  # noqa: E402
-from krag_router import (
+from . import config  # noqa: E402
+from . import (  # noqa: E402 (Adım 4, hukuk K kolu) — tek kaynak config.db_yolu();
+    krag_pg,
+)
+from .krag_graph import DEFAULT_HUB_THRESHOLD, zincir_kontrolu  # noqa: E402
+from .krag_router import TIME_PATTERNS  # noqa: E402
+from .krag_router import (
     RELATION_PATTERNS,
     EntityMatcher,
     _has_any,
@@ -63,10 +62,10 @@ from krag_router import (
     get_konular,
 )
 
-# varsayılan = proje bellek.db (mevcut 107 test bu varsayılanla koşar).
-DB_PATH = ks.db_yolu()
-LOG_PATH = Path(__file__).resolve().parent.parent / "tmp" / "ets.log"
-TAU_PATH = Path(__file__).resolve().parent.parent / "artefakt" / "tau_req.json"
+# varsayılan = config.data_dir()/bellek.db (KRAG_DB env ile ezilebilir).
+DB_PATH = config.db_yolu()
+LOG_PATH = config.log_path("ets.log")
+TAU_PATH = config.artefakt_dir() / "tau_req.json"
 HARD_CAP = 50  # E1 (dondurulmuş)
 # B13 vektor (11 Eki): vektor modunda per-unit seçim top-1 değil top-N —
 # beklenen kayıt saf cosine top-10'da ama top-1 değilse (G53/G57 sınıfı)
@@ -130,9 +129,7 @@ def _tok_pat(t: str):
 CEKISKI_A = re.compile(
     r"kapand|kapaniş|kapatıldı|kapatildi|sonuçlandı|sonuclandi|tamam|bitti", re.I
 )
-CEKISKI_B = re.compile(
-    r"askıya|askiya|devam|aktif|yeniden|açıldı|acildi|beklemede|ertelendi", re.I
-)
+CEKISKI_B = re.compile(r"askıya|askiya|devam|aktif|yeniden|açıldı|acildi|beklemede|ertelendi", re.I)
 
 # Durum-doğrulama sorusu ("X kapandı mı?" / "X tamamlandı mı yoksa eksik mi?"):
 # durum fiili + evet/hayır işareti (router'daki DURUM_FIIL_ROLLER/DURUM_SORU_ISARET
@@ -208,14 +205,14 @@ def load_tau_unit():
 # legal-selimkeskin (1024 boyut, yerel; 8080 gerekmez) + vektörler PG
 # 'bellek' DB'sinden (bellek_vektor). Eski: 8080 27B-5120 + bellek_pmem.
 # ----------------------------------------------------------------------
-SELIMKESKIN_MODEL = "/mnt/twinmos-data/ai_models/bge-m3-turkish-legal-selimkeskin"
-PG_DSN = "host=localhost port=5437 dbname=krag_v3 user=gm"
+SELIMKESKIN_MODEL = config.EMBED_MODEL_PATH
+PG_DSN = config.pg_dsn()
 PG_BATCH = 16
 EXPECTED_DIM = 1024  # selimkeskin (XLM-RoBERTa hidden_size; ölçülü)
 _EMBED_CACHE: dict[str, list[float]] = {}
 _ST_MODEL = None  # SentenceTransformer (gecikmeli, süreç tek örneği)
 _PG_MATRIS = None  # (ids, mat, idx) — süreç tek örneği
-EMBED_DAEMON_URL = "http://127.0.0.1:8091"  # selimkeskin embed daemon (Dalga 1.1)
+EMBED_DAEMON_URL = config.DAEMON_URL  # selimkeskin embed daemon (Dalga 1.1)
 
 
 def _st_model():
@@ -439,27 +436,21 @@ def embed_metinler(texts: list[str]) -> list[list[float]] | None:
             for t, row in zip(parca, vektorler):
                 _EMBED_CACHE[t] = [float(x) for x in row]
         if all(t in _EMBED_CACHE for t in eksik):
-            log(
-                f"ets: embed — {len(eksik)} metin (daemon :8091, cache={len(_EMBED_CACHE)})"
-            )
+            log(f"ets: embed — {len(eksik)} metin (daemon :8091, cache={len(_EMBED_CACHE)})")
             return [_EMBED_CACHE[t] for t in texts]
         # In-process fallback (CUDA penceresi; 312 venv + boş GPU gerekir).
         try:
             model = _st_model()
             for i in range(0, len(eksik), PG_BATCH):
                 parca = eksik[i : i + PG_BATCH]
-                v = model.encode(
-                    parca, normalize_embeddings=True, convert_to_numpy=True
-                )
+                v = model.encode(parca, normalize_embeddings=True, convert_to_numpy=True)
                 v = np.asarray(v, dtype="float32")
                 if v.shape[1] != EXPECTED_DIM:
                     log(f"ets: embed boyutu {v.shape[1]} ≠ {EXPECTED_DIM} → None")
                     return None
                 for t, row in zip(parca, v):
                     _EMBED_CACHE[t] = [float(x) for x in row]
-            log(
-                f"ets: embed — {len(eksik)} metin (yerel selimkeskin, cache={len(_EMBED_CACHE)})"
-            )
+            log(f"ets: embed — {len(eksik)} metin (yerel selimkeskin, cache={len(_EMBED_CACHE)})")
         except Exception as e:
             log(f"ets: embed hatası: {type(e).__name__}: {e} → None")
             return None
@@ -515,9 +506,7 @@ def ad_toks(text: str) -> set[str]:
         if w.lower() in _AD_STOP:
             continue
         rakam = any(c.isdigit() for c in w)
-        if (len(w) >= 3 or (len(w) >= 2 and rakam)) and (
-            w[0].isupper() or "-" in w or rakam
-        ):
+        if (len(w) >= 3 or (len(w) >= 2 and rakam)) and (w[0].isupper() or "-" in w or rakam):
             out.add(w.lower())
     return out
 
@@ -630,9 +619,7 @@ def parse_gereksinimler(sorgu: str, con: sqlite3.Connection) -> list[dict]:
                 "ara",
             ]
             ay_idx = next(
-                i
-                for i, a in enumerate(aylar)
-                if a and m.group(2).lower().startswith(a[:3])
+                i for i, a in enumerate(aylar) if a and m.group(2).lower().startswith(a[:3])
             )
             tarih_parca = f"2026-{ay_idx:02d}-{int(m.group(1)):02d}"
         birimler.append(
@@ -646,9 +633,7 @@ def parse_gereksinimler(sorgu: str, con: sqlite3.Connection) -> list[dict]:
 
     iliski_pat = _has_any(sorgu, RELATION_PATTERNS)
     if iliski_pat:
-        birimler.append(
-            {"tip": "ilişki", "deger": iliski_pat, "kanit": "ilişki-pattern"}
-        )
+        birimler.append({"tip": "ilişki", "deger": iliski_pat, "kanit": "ilişki-pattern"})
 
     # Tip birimi: sorgu belirli KAYIT TİPİ soruyorsa ("bge-m3 sapması DERSİ" → ders).
     # bellek.tip ilk sınıf alanıdır; kök + ek (≤8 harf, Türkçe bitişik ekler:
@@ -674,9 +659,7 @@ def parse_gereksinimler(sorgu: str, con: sqlite3.Connection) -> list[dict]:
                 continue
             if iliski_pat and stem in iliski_pat.lower():
                 continue
-            if (
-                w == stem or (w.startswith(stem) and len(w) - len(stem) <= 8)
-            ) and not tip_birim:
+            if (w == stem or (w.startswith(stem) and len(w) - len(stem) <= 8)) and not tip_birim:
                 tip_birim = {"tip": "tip", "deger": tip, "kanit": f"tip-kök ({w})"}
         if tip_birim:
             break
@@ -745,10 +728,10 @@ def llm_gereksinimler(sorgu: str) -> list[dict] | None:
         '"deger": "<kısa ifade>", "aciklama": "<tek cümle>"}]}\n'
         f"Sorgu: {sorgu}"
     )
-    import krag_sabitler as ks  # noqa: E402
+    from . import config  # noqa: E402
 
     payload = {
-        "model": ks.model_adi(),
+        "model": config.model_adi(),
         "messages": [{"role": "user", "content": prompt}],
         "temperature": 0,
         "max_tokens": 4608,
@@ -757,7 +740,7 @@ def llm_gereksinimler(sorgu: str) -> list[dict] | None:
     t0 = time.time()
     try:
         req = urllib.request.Request(
-            "http://localhost:8080/v1/chat/completions",
+            config.CHAT_URL,
             data=json.dumps(payload).encode(),
             headers={"Content-Type": "application/json"},
         )
@@ -774,14 +757,10 @@ def llm_gereksinimler(sorgu: str) -> list[dict] | None:
         for b in out.get("birimler", []):
             tip = b.get("tip")
             if tip in ("nesne", "konu", "zaman", "ilişki", "tema"):
-                birimler.append(
-                    {"tip": tip, "deger": str(b.get("deger", "")), "kanit": "llm"}
-                )
+                birimler.append({"tip": tip, "deger": str(b.get("deger", "")), "kanit": "llm"})
         return birimler or None
     except Exception as e:
-        log(
-            f"ets: LLM çağrısı hatası: {type(e).__name__}: {e} → deterministik fallback"
-        )
+        log(f"ets: LLM çağrısı hatası: {type(e).__name__}: {e} → deterministik fallback")
         return None
 
 
@@ -799,9 +778,7 @@ def _referent_devri(llm_bir: list[dict], det_bir: list[dict]) -> list[dict]:
     # Referent bilgisi taşıyan deterministik birimleri (tema/durum) topla
     det_kandit: list[tuple[dict, set[str]]] = []
     for b in det_bir:
-        if not (
-            b.get("referent_kendi") or b.get("referent_miras") or b.get("efektif_toks")
-        ):
+        if not (b.get("referent_kendi") or b.get("referent_miras") or b.get("efektif_toks")):
             continue
         toks = set(_tokens(str(b.get("deger", ""))))
         if toks:
@@ -983,9 +960,7 @@ def pool_graph(
     return pool
 
 
-def pool_ppr(
-    con: sqlite3.Connection, seed_id: int | str, top_n: int = 20
-) -> dict[int, float]:
+def pool_ppr(con: sqlite3.Connection, seed_id: int | str, top_n: int = 20) -> dict[int, float]:
     """B7 PPR (Personalized PageRank) — seed'den kişiselleştirilmiş graph sıralaması.
 
     BFS (1-hop/N-hop) yerine TÜM graph'ı dikkate alır; power iteration ile
@@ -1003,9 +978,7 @@ def pool_ppr(
     return pool
 
 
-def pool_temporal(
-    con: sqlite3.Connection, konu: str, tarih: str | None = None
-) -> dict[int, float]:
+def pool_temporal(con: sqlite3.Connection, konu: str, tarih: str | None = None) -> dict[int, float]:
     from krag_temporal import kesit
 
     r = kesit(con, konu=konu, tarih=tarih)
@@ -1013,9 +986,7 @@ def pool_temporal(
         return {}
     # recency: en yeni valid_from = 1.0 (E-10 düzeltmesi — eski formül en ESKİ'ye
     # 1.0 veriyordu; kesit ASC sıralı → tersine çevir).
-    sirali = sorted(
-        r["kesit"], key=lambda k: (k["valid_from"] or "", k["id"]), reverse=True
-    )
+    sirali = sorted(r["kesit"], key=lambda k: (k["valid_from"] or "", k["id"]), reverse=True)
     n = max(len(sirali), 1)
     return {k["id"]: 1.0 - pos / n for pos, k in enumerate(sirali)}
 
@@ -1139,9 +1110,7 @@ def olay_hiperkenar(
     rids = set(pool.keys())
     rows = con.execute("SELECT kayit_idler FROM olaylar").fetchall()
     for r in rows:
-        ids = [
-            int(x) for x in (r["kayit_idler"] or "").split(";") if x.strip().isdigit()
-        ]
+        ids = [int(x) for x in (r["kayit_idler"] or "").split(";") if x.strip().isdigit()]
         if len(ids) > OLAY_HIPERKENAR_MAX:
             continue
         eslesen = [i for i in ids if i in rids]
@@ -1316,10 +1285,7 @@ def supersession_filtre(con, adaylar: dict[int, dict]) -> dict[int, dict]:
     if ele:
         for rid in ele:
             adaylar.pop(rid, None)
-        log(
-            f"ets: supersession filtre → {len(ele)} historical ele "
-            f"(aynı konuda active var)"
-        )
+        log(f"ets: supersession filtre → {len(ele)} historical ele " f"(aynı konuda active var)")
     return adaylar
 
 
@@ -1439,17 +1405,13 @@ class _KapsamCache:
 
     def baslik(self, rid: int) -> str:
         if rid not in self._baslik:
-            r = self.con.execute(
-                "SELECT baslik FROM bellek WHERE id=?", (rid,)
-            ).fetchone()
+            r = self.con.execute("SELECT baslik FROM bellek WHERE id=?", (rid,)).fetchone()
             self._baslik[rid] = (r["baslik"] or "").lower() if r else ""
         return self._baslik[rid]
 
     def metin(self, rid: int) -> str:
         if rid not in self._metin:
-            r = self.con.execute(
-                "SELECT baslik, metin FROM bellek WHERE id=?", (rid,)
-            ).fetchone()
+            r = self.con.execute("SELECT baslik, metin FROM bellek WHERE id=?", (rid,)).fetchone()
             if not r:
                 self._metin[rid] = ""
             else:
@@ -1612,11 +1574,7 @@ def secim(
     adres birimlerini hub'lara gömer (ölçüldü: S01 10.969 kayıt havuz)."""
     tau_req = load_tau_req()
     tau_unit = load_tau_unit()
-    mod = (
-        "vektor"
-        if (query_vec or unit_vecs) and tau_req is not None
-        else "deterministik"
-    )
+    mod = "vektor" if (query_vec or unit_vecs) and tau_req is not None else "deterministik"
     # B7 PPR (11 Eki): vektor modunda cos_raw'a eklenen graph boost haritası.
     ppr_boost_map = ppr_boost_map or {}
     log(
@@ -1666,9 +1624,7 @@ def secim(
                 kenarli.add(a)
                 kenarli.add(bb)
             kume = [rid for rid, _e in sirali if rid in kenarli][:hard_cap]
-            log(
-                f"ets: zincir modu → küme={kume} (havuz içi kenar={len(zk['zincirler'])})"
-            )
+            log(f"ets: zincir modu → küme={kume} (havuz içi kenar={len(zk['zincirler'])})")
         elif sirali:
             # D4.1 (FAZ D-1, 28 Eyl): düşük güvende kapıyı genişlet — çok-kavram
             # sorgusunda (adres havuzu dolu + entity birimi yok) TEKIL seçim
@@ -1690,9 +1646,7 @@ def secim(
             # yoksa eski D4.1 yolu (füzyon kanallarından adres tespiti).
             if cok_kavram and adres_pool:
                 n_top = 5
-                adres_sirali = sorted(
-                    adres_pool.items(), key=lambda kv: (-kv[1], -kv[0])
-                )
+                adres_sirali = sorted(adres_pool.items(), key=lambda kv: (-kv[1], -kv[0]))
                 adres_ids = [rid for rid, _s in adres_sirali[:3]]
                 kume = list(adres_ids)
                 for rid, _e in sirali:
@@ -1703,9 +1657,7 @@ def secim(
                 log(
                     f"ets: D4.3 top-{n_top} (adres pool {len(adres_pool)} kayıt; adres_zorla={len(adres_ids)}) → küme={kume}"
                 )
-            elif cok_kavram and any(
-                "adres" in (e.get("kanallar") or []) for _rid, e in sirali
-            ):
+            elif cok_kavram and any("adres" in (e.get("kanallar") or []) for _rid, e in sirali):
                 # D4.1 (eski): füzyon sırasından top-5
                 kume = [rid for rid, _e in sirali[:5]]
                 log(f"ets: D4.1 top-5 (çok-kavram + adres kanalı) → küme={kume}")
@@ -1745,9 +1697,7 @@ def secim(
                 # Durum-doğrulama: (1) referentin TAMAMI eşleşen kayıtlar arasından
                 # en yeni = geçerli uç; (2) başlıkta ZIT durum sözcüğü taşıyan,
                 # referans eşleşen diğer kayıtlar da kümeye girer (T6: kanıt kümesi).
-                ref = set(b.get("referent_kendi") or ()) | set(
-                    b.get("referent_miras") or ()
-                )
+                ref = set(b.get("referent_kendi") or ()) | set(b.get("referent_miras") or ())
 
                 def ref_eslesme(r, _ref=ref):
                     metin = cache.metin(r)
@@ -1789,36 +1739,26 @@ def secim(
                     f"(referans tam eşleşen: {len(tam)})"
                 )
                 sec_metin = cache.metin(secilen)
-                a_sec, b_sec = bool(CEKISKI_A.search(sec_metin)), bool(
-                    CEKISKI_B.search(sec_metin)
-                )
+                a_sec, b_sec = bool(CEKISKI_A.search(sec_metin)), bool(CEKISKI_B.search(sec_metin))
                 for rid in sirali_ids:
                     if rid in kume or len(kume) >= hard_cap:
                         continue
                     if ref_eslesme(rid) == 0:
                         continue
                     metin = cache.metin(rid)
-                    a_r, b_r = bool(CEKISKI_A.search(metin)), bool(
-                        CEKISKI_B.search(metin)
-                    )
+                    a_r, b_r = bool(CEKISKI_A.search(metin)), bool(CEKISKI_B.search(metin))
                     if (a_sec and b_r) or (b_sec and a_r):
                         kume.append(rid)
-                        log(
-                            f"ets: durum-çelişki kanıtı id={rid} (karşıt durum sözcüğü)"
-                        )
+                        log(f"ets: durum-çelişki kanıtı id={rid} (karşıt durum sözcüğü)")
                 continue
 
             miras_only = (
-                b["tip"] == "tema"
-                and not b.get("referent_kendi")
-                and bool(b.get("referent_miras"))
+                b["tip"] == "tema" and not b.get("referent_kendi") and bool(b.get("referent_miras"))
             )
             mevcut = [
                 rid
                 for rid in kume
-                if kapis_mi(
-                    rid, b, cache, unit_vecs, tau_req, konu_gecarli_uc, tau_unit
-                )
+                if kapis_mi(rid, b, cache, unit_vecs, tau_req, konu_gecarli_uc, tau_unit)
             ]
             if mevcut and not miras_only:
                 kapisik[b["tip"] + "|" + b["deger"]] = mevcut[0]
@@ -1839,9 +1779,7 @@ def secim(
                     rid
                     for rid in sirali_ids
                     if rid not in yasak
-                    and kapis_mi(
-                        rid, b, cache, unit_vecs, tau_req, konu_gecarli_uc, tau_unit
-                    )
+                    and kapis_mi(rid, b, cache, unit_vecs, tau_req, konu_gecarli_uc, tau_unit)
                 ]
             if not aday_c:
                 log(f"ets: birim karşılanamadı: {b['tip']}={b['deger'][:40]}")
@@ -1855,9 +1793,7 @@ def secim(
                 tip_eslesme_ids = {
                     rid
                     for rid in aday_c
-                    if kapis_mi(
-                        rid, b, cache, unit_vecs, tau_req, konu_gecarli_uc, tau_unit
-                    )
+                    if kapis_mi(rid, b, cache, unit_vecs, tau_req, konu_gecarli_uc, tau_unit)
                 }
                 log(
                     f"ets: tip birimi {b['deger']} → ağırlık (tip eşleşen "
@@ -1871,9 +1807,7 @@ def secim(
                 return sum(
                     1
                     for b2 in kapidanir
-                    if kapis_mi(
-                        r, b2, cache, unit_vecs, tau_req, konu_gecarli_uc, tau_unit
-                    )
+                    if kapis_mi(r, b2, cache, unit_vecs, tau_req, konu_gecarli_uc, tau_unit)
                 )
 
             if b["tip"] == "tema":
@@ -1881,9 +1815,7 @@ def secim(
                 # > içerik > havuz skoru > yeni. Referans başlıkta = kayıt O
                 # nesnenin hakkındadır; metin derinliğindeki geçici anışka değil
                 # (T1: 1342 "K-RAG V1 final denetimi" başlık kazanmalı).
-                ref_toks = set(b.get("referent_kendi") or ()) | set(
-                    b.get("referent_miras") or ()
-                )
+                ref_toks = set(b.get("referent_kendi") or ()) | set(b.get("referent_miras") or ())
 
                 def tema_key(r, _b=b):
                     metin = cache.metin(r)
@@ -1999,9 +1931,7 @@ def secim(
                     kuyruk.append(nid)
         log(f"ets: zincir genişletme → küme={kume} (n={len(kume)})")
 
-    log(
-        f"ets: küme={kume} (n={len(kume)}), karşılanan birim={len(kapisik)}/{len(kapidanir)}"
-    )
+    log(f"ets: küme={kume} (n={len(kume)}), karşılanan birim={len(kapisik)}/{len(kapidanir)}")
     return {
         "kume": kume,
         "no_match": False,
@@ -2009,15 +1939,11 @@ def secim(
         "tau_req": tau_req,
         "gereksinimler": birimler,
         "kapisik_birimler": kapisik,
-        "karşılanamayan": [
-            b for b in kapidanir if (b["tip"] + "|" + b["deger"]) not in kapisik
-        ],
+        "karşılanamayan": [b for b in kapidanir if (b["tip"] + "|" + b["deger"]) not in kapisik],
     }
 
 
-def zincir_denetimi(
-    kume: list[int], birimler: list[dict], con: sqlite3.Connection
-) -> dict:
+def zincir_denetimi(kume: list[int], birimler: list[dict], con: sqlite3.Connection) -> dict:
     """R2 zincir gereksinimi: kümede kesintisiz bellek_kenarlari yolu (T2)."""
     if not any(b["tip"] == "ilişki" for b in birimler) or len(kume) < 2:
         return {"zincir_gerekli": False, "kopuk": False, "uyari": None, "kenarlar": []}
@@ -2084,8 +2010,7 @@ def celiskii_denetimi(kume: list[int], con: sqlite3.Connection) -> list[dict]:
 
     # (b) durum sözcüğü karşıtlığı: aynı konu veya ortak entity, zıt durum ifadeleri
     rows = con.execute(
-        "SELECT id, konu, baslik FROM bellek WHERE id IN (%s)"
-        % ",".join("?" * len(kume)),
+        "SELECT id, konu, baslik FROM bellek WHERE id IN (%s)" % ",".join("?" * len(kume)),
         kume,
     ).fetchall()
     for i in range(len(rows)):
@@ -2113,9 +2038,7 @@ def celiskii_denetimi(kume: list[int], con: sqlite3.Connection) -> list[dict]:
 
 def s3_temsil(con: sqlite3.Connection, rid: int) -> str:
     """S3 fihrist temsili (dondurulmuş, id=1409): id + tip-kod + konu + başlık≤50."""
-    r = con.execute(
-        "SELECT id, tip, konu, baslik FROM bellek WHERE id=?", (rid,)
-    ).fetchone()
+    r = con.execute("SELECT id, tip, konu, baslik FROM bellek WHERE id=?", (rid,)).fetchone()
     if not r:
         return f"{rid} ?|?|?"
     kod = {
@@ -2219,9 +2142,7 @@ def ets_sorgu(
                 con,
                 sorgu,
                 top,
-                parcalar=(
-                    cumle_parcalari(sorgu) if len(cumle_parcalari(sorgu)) >= 2 else None
-                ),
+                parcalar=(cumle_parcalari(sorgu) if len(cumle_parcalari(sorgu)) >= 2 else None),
             )
             adaylar = fuse(pools)
         # 1.5 Vektör modu: aday kumesi = tüm bellek_vektor (saf cosine search).
@@ -2237,7 +2158,7 @@ def ets_sorgu(
             if load_tau_req() is None:
                 raise SystemExit(
                     "[HATA] artefakt/tau_req.json yok — önce Gate-B1 koşusu:\n"
-                    "       /home/gm/_python_venv/bin/python tests/tau_gate_kos.py"
+                    "       python tests/tau_gate_kos.py (venv: sentence-transformers 6.x)\n"
                 )
             # Dalga 1.2: sorgu embed = daemon (:8091, selimkeskin). In-process
             # sentence_transformers (_python_venv) kırık (CoSENTLoss circular import)
@@ -2257,9 +2178,7 @@ def ets_sorgu(
             qv_arr = qv_arr / (np.linalg.norm(qv_arr) + 1e-9)
             topk = pg_vektor_topk(query_vec, 100)
             if topk is None:
-                raise SystemExit(
-                    "[HATA] PG bellek_vektor topk alınamadı → vektör modu ölçülemez"
-                )
+                raise SystemExit("[HATA] PG bellek_vektor topk alınamadı → vektör modu ölçülemez")
             adaylar.clear()
             for rid, cos in topk.items():
                 adaylar[int(rid)] = {"skor": float(cos), "kanallar": ["vektor"]}
@@ -2304,10 +2223,7 @@ def ets_sorgu(
                         ppr_boost_map[int(rid)] = PPR_BOOST * (ppr_skor / ppr_max)
                     if eklenen:
                         log(f"ets: PPR {eklenen} aday top-100 dışından havuza eklendi")
-                    log(
-                        f"ets: PPR boost → {len(ppr_boost_map)} kayıt "
-                        f"(PPR_BOOST={PPR_BOOST})"
-                    )
+                    log(f"ets: PPR boost → {len(ppr_boost_map)} kayıt " f"(PPR_BOOST={PPR_BOOST})")
         # B13: status tabanlı skor ayarlama (historical → ×0.5; stale oranı düşer)
         adaylar = status_ayarlama(con, adaylar)
         # B13 takibi: supersession-aware filtre (aynı konuda active varsa historical ele)
@@ -2330,9 +2246,7 @@ def ets_sorgu(
         # 2.4 B2 (TagRAG tag-chain routing): 2+ nesne biriminin ortak baskin
         # toplulugu varsa havuzu o topluluga daralt (cross-entity routing sinyali;
         # hub gurusunu azaltir). Cok kucuk toplulukta daraltma yapma.
-        nesneler = [
-            b["deger"] for b in birimler if b["tip"] == "nesne" and b.get("deger")
-        ]
+        nesneler = [b["deger"] for b in birimler if b["tip"] == "nesne" and b.get("deger")]
         if len(nesneler) >= 2:
             import krag_graphrag as _gr
 
@@ -2363,9 +2277,7 @@ def ets_sorgu(
         # (query_vec + aday kumesi 1.5'te hazırlandı — saf cosine search.)
         unit_vecs: dict[str, list[float]] | None = None
         if vektor and query_vec is not None:
-            unit_degerler = [
-                b["deger"] for b in birimler if b["tip"] == "nesne" and b.get("deger")
-            ]
+            unit_degerler = [b["deger"] for b in birimler if b["tip"] == "nesne" and b.get("deger")]
             unit_degerler = list(dict.fromkeys(unit_degerler))
             if unit_degerler:
                 # Dalga 1.2: birim embed de daemon'dan (in-process kırık).
@@ -2470,9 +2382,7 @@ def ets_sorgu(
 
         # 6.4: asama zamanlamasi ciktiya (debuggability; ms)
         _asama("cikti")  # 6.4: S3 + provenance + granul
-        sonuc["asama_sureleri_ms"] = {
-            k: round(v * 1000, 1) for k, v in _asama_sure.items()
-        }
+        sonuc["asama_sureleri_ms"] = {k: round(v * 1000, 1) for k, v in _asama_sure.items()}
         return sonuc
     finally:
         con.close()
@@ -2492,9 +2402,7 @@ if __name__ == "__main__":
         help="graph: seed id; temporal/tree: konu; tag: entity; olay: sorgu metni",
     )
     p.add_argument("--top", type=int, default=50)
-    p.add_argument(
-        "--llm", action="store_true", help="LLM gereksinim ayrıştırması (8080)"
-    )
+    p.add_argument("--llm", action="store_true", help="LLM gereksinim ayrıştırması (8080)")
     p.add_argument(
         "--vektor",
         action="store_true",
@@ -2512,9 +2420,7 @@ if __name__ == "__main__":
         print("=" * 70)
         for k in sonuc.get("kume", []):
             cross = " [cross]" if k.get("cross_doğrulama") else ""
-            print(
-                f"  {k['s3']}{cross}  (skor={k['skor']}, kanal={','.join(k['kanallar'])})"
-            )
+            print(f"  {k['s3']}{cross}  (skor={k['skor']}, kanal={','.join(k['kanallar'])})")
         for u in sonuc.get("uyarilar", []):
             print(f"  UYARI: {u}")
         if sonuc.get("celiskiler"):

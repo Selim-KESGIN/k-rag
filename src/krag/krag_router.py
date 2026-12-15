@@ -25,17 +25,17 @@ import sqlite3
 import time
 import urllib.error
 import urllib.request
-from pathlib import Path
 
-LOG_PATH = Path(__file__).resolve().parent.parent / "tmp" / "router.log"
-import krag_pg  # noqa: E402
-import krag_sabitler as ks  # noqa: E402
+from . import config  # noqa: E402
+from . import krag_pg  # noqa: E402
 
-# KRAG_DB env override (Adım 4, hukuk K kolu) — tek kaynak ks.db_yolu();
+LOG_PATH = config.log_path("router.log")
+
+# KRAG_DB env override (Adım 4, hukuk K kolu) — tek kaynak config.db_yolu();
 # varsayılan = proje bellek.db (mevcut 107 test bu varsayılanla koşar).
-DB_PATH = ks.db_yolu()
+DB_PATH = config.db_yolu()
 
-CHAT_URL = ks.CHAT_URL
+CHAT_URL = config.CHAT_URL
 
 # --- Dondurulmuş pattern'lar (ölçülebilir; değişiklik = D-liste) ---
 
@@ -201,9 +201,7 @@ class EntityMatcher:
             self.patterns.append(
                 (
                     e,
-                    re.compile(
-                        rf"(?<![{self._WORD}]){esc}(?![{self._WORD}])", re.IGNORECASE
-                    ),
+                    re.compile(rf"(?<![{self._WORD}]){esc}(?![{self._WORD}])", re.IGNORECASE),
                 )
             )
 
@@ -258,7 +256,7 @@ def llm_router(sorgu: str) -> dict | None:
     """R6: 8080 LLM-router (reasoning AÇIK). Parse hatası → None (R4 fallback)."""
     prompt = R6_SYSTEM_PROMPT.replace("{sorgu}", sorgu)
     payload = {
-        "model": ks.model_adi(),
+        "model": config.model_adi(),
         "messages": [{"role": "user", "content": prompt}],
         "temperature": 0,
         # Reasoning AÇIK: düşünce token'ları da bu bütçeden yer.
@@ -294,9 +292,7 @@ def llm_router(sorgu: str) -> dict | None:
             return None
         valid_k = {"tag_chain", "graph", "temporal", "centroid", "tree"}
         kanallar = [k for k in kanallar if k in valid_k] or ["centroid"]
-        log(
-            f"R6: tip={tip}, kanallar={kanallar}, gerekce={str(out.get('gerekce',''))[:80]!r}"
-        )
+        log(f"R6: tip={tip}, kanallar={kanallar}, gerekce={str(out.get('gerekce',''))[:80]!r}")
         return {"tip": tip, "gerekce": out.get("gerekce", ""), "kanallar": kanallar}
 
     except urllib.error.HTTPError as e:
@@ -347,9 +343,7 @@ def route(sorgu: str, llm: bool = True) -> dict:
         (
             k
             for k in konular
-            if re.search(
-                rf"(?<![a-z0-9]){re.escape(k)}(?![a-z0-9])", sorgu, re.IGNORECASE
-            )
+            if re.search(rf"(?<![a-z0-9]){re.escape(k)}(?![a-z0-9])", sorgu, re.IGNORECASE)
         ),
         None,
     )
@@ -392,11 +386,7 @@ def route(sorgu: str, llm: bool = True) -> dict:
     # kanıt kümesiyle çözer; tag chain yalnız NAVİGASYON içindir).
     icerik_isareti = _has_any(sorgu, CONTENT_MARKERS)
     durum_fiil = next(
-        (
-            f
-            for f in DURUM_FIIL_ROLLER
-            if re.search(rf"\b{re.escape(f)}\b", sorgu, re.I)
-        ),
+        (f for f in DURUM_FIIL_ROLLER if re.search(rf"\b{re.escape(f)}\b", sorgu, re.I)),
         None,
     )
     durum_soru_formu = bool(durum_fiil and DURUM_SORU_ISARET.search(sorgu))
@@ -425,9 +415,7 @@ def route(sorgu: str, llm: bool = True) -> dict:
             sonuc.update(tip="centroid", kural="R4", gerekce=gerekce)
             log(f"route: R1→R4 D3.2 — {sorgu[:60]!r}")
             return sonuc
-        sonuc.update(
-            tip="tag", kural="R1", gerekce=f"birebir entity: {bulunan_entityler}"
-        )
+        sonuc.update(tip="tag", kural="R1", gerekce=f"birebir entity: {bulunan_entityler}")
         log(f"route: R1 tag — entity={bulunan_entityler}")
         return sonuc
 
@@ -447,9 +435,9 @@ def route(sorgu: str, llm: bool = True) -> dict:
     #       tek-tiple karar verememesi = ambiguity tanımı.
     baglacsay = len(re.findall(r"\b(ve|hem|ile|ikisi)\b", sorgu, re.IGNORECASE))
     cok_parca = baglacsay >= 2 or sorgu.count("?") > 1
-    cok_birim = (zaman is not None) + (iliski is not None) + (
-        ustduzey is not None
-    ) + bool(bulunan_entityler) >= 3
+    cok_birim = (zaman is not None) + (iliski is not None) + (ustduzey is not None) + bool(
+        bulunan_entityler
+    ) >= 3
     sinyaller = sum(x is not None for x in (zaman, iliski, ustduzey))
     belirsiz = sinyaller >= 2
     if not (cok_parca or cok_birim or belirsiz):

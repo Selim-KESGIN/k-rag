@@ -1,6 +1,6 @@
 """K-RAG V2: PG baglanti katmani (sqlite3 benzeri arayuz).
 
-V2 modulleri tarihsel olarak SQLite (ks.db_yolu()) uzerinde yazildi.
+V2 modulleri tarihsel olarak SQLite (config.db_yolu()) uzerinde yazildi.
 PG migrasyonu (bellek DB'si @5437) sonrasinda CANLI veri PG'de; proje
 bellek.db salt-okunur arsip. Bu modul V2 modullerinin canli PG'ye
 baglanmasini saglar ve SQLite/PG arasinda tek giris noktasi verir:
@@ -19,14 +19,14 @@ import os
 import re
 import sqlite3
 
-import krag_sabitler as ks
+from . import config
 
-# PG baglanti sabitleri (krag_v3 DB'si @5437; V3 kendi kendine yeter).
+# PG baglanti sabitleri — TEK KAYNAK config.py (config.toml / KRAG_PG_* env).
 # V3 verisi AYRI 'krag_v3' DB'sindedir; canli 'bellek' (V2) ile karisdirilmez.
-PG_HOST = "/home/gm/_cerebrum_hukuk/pg_sock"
-PG_PORT = 5437
-PG_DB = "krag_v3"
-PG_USER = "gm"
+PG_HOST = config.PG_HOST
+PG_PORT = config.PG_PORT
+PG_DB = config.PG_DB
+PG_USER = config.PG_USER
 
 
 class _PGRow:
@@ -98,9 +98,7 @@ class _PGCursor:
         sql = sql.replace("?", "%s")
         # FTS5 parametresi (sorgu ifadesi) -> tsquery formati
         if is_fts and params:
-            params = tuple(
-                self._fts5_to_tsquery(p) if isinstance(p, str) else p for p in params
-            )
+            params = tuple(self._fts5_to_tsquery(p) if isinstance(p, str) else p for p in params)
         return sql, (params if params is not None else ())
 
     @staticmethod
@@ -169,9 +167,7 @@ class _PGCursor:
         except Exception as e:
             # PG hatasini sqlite3.OperationalError'a cevir: mevcut except bloklari calissin
             raise sqlite3.OperationalError(str(e)) from e
-        self._cols = (
-            [d[0] for d in self._cur.description] if self._cur.description else []
-        )
+        self._cols = [d[0] for d in self._cur.description] if self._cur.description else []
         # INSERT ... RETURNING id -> lastrowid'i yakala
         if is_insert and self._cur.description:
             r = self._cur.fetchone()
@@ -215,9 +211,7 @@ class _PGConn:
     def __init__(self):
         import psycopg2
 
-        self._con = psycopg2.connect(
-            host=PG_HOST, port=PG_PORT, dbname=PG_DB, user=PG_USER
-        )
+        self._con = psycopg2.connect(host=PG_HOST, port=PG_PORT, dbname=PG_DB, user=PG_USER)
         self._con.autocommit = False
 
     def execute(self, sql, params=None):
@@ -245,14 +239,14 @@ def pg_baglanti() -> _PGConn:
 def baglanti():
     """V2 modulleri icin TEK baglanti giris noktasi.
 
-    KRAG_DB env set ise -> SQLite (test modu; ks.db_yolu() yolu);
+    KRAG_DB env set ise -> SQLite (test modu; config.db_yolu() yolu);
     KRAG_DB env set degilse -> PG (canli bellek DB'si @5437).
 
     Dönen nesne sqlite3.Connection benzeri arayuz sunar (execute/cursor/
     commit/close); satirlar dict-benzeri erisim destekler.
     """
     if os.environ.get("KRAG_DB"):
-        con = sqlite3.connect(str(ks.db_yolu()))
+        con = sqlite3.connect(str(config.db_yolu()))
         con.row_factory = sqlite3.Row
         return con
     return _PGConn()

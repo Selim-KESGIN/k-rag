@@ -27,11 +27,11 @@ import json
 import sys
 import time
 
-import krag_pg  # noqa: E402
-import krag_sabitler as ks  # noqa: E402
 import networkx as nx
-from networkx.algorithms.community import (label_propagation_communities,
-                                           modularity)
+from networkx.algorithms.community import label_propagation_communities, modularity
+
+from . import config  # noqa: E402
+from . import krag_pg  # noqa: E402
 
 # Hub eşiği (ölçümle seçildi; bkz. modül docstring).
 HUB_ESIK = 5
@@ -65,12 +65,8 @@ def _ensure_schema(con) -> None:
             durum TEXT DEFAULT 'aktif'
         )
         """)
-    con.execute(
-        "CREATE INDEX IF NOT EXISTS idx_topluluk_no ON bellek_topluluklar(topluluk_no)"
-    )
-    con.execute(
-        "CREATE INDEX IF NOT EXISTS idx_topluluk_durum ON bellek_topluluklar(durum)"
-    )
+    con.execute("CREATE INDEX IF NOT EXISTS idx_topluluk_no ON bellek_topluluklar(topluluk_no)")
+    con.execute("CREATE INDEX IF NOT EXISTS idx_topluluk_durum ON bellek_topluluklar(durum)")
     con.commit()
 
 
@@ -167,7 +163,6 @@ def topluluklari_kaydet(con, topluluklar: list[dict]) -> int:
 
         if mevcut:
             eski_imza = mevcut[1]
-            ozet = mevcut[2]
             if eski_imza != imza:
                 durum = "stale"  # kaynak değişti → özet bayat
             else:
@@ -232,8 +227,7 @@ def ozet_uret(con, topluluk_no: int | None = None) -> int:
         ).fetchall()
     else:
         rows = con.execute(
-            "SELECT topluluk_no, kayit_idler FROM bellek_topluluklar "
-            "WHERE topluluk_no=?",
+            "SELECT topluluk_no, kayit_idler FROM bellek_topluluklar " "WHERE topluluk_no=?",
             (topluluk_no,),
         ).fetchall()
 
@@ -254,15 +248,13 @@ def ozet_uret(con, topluluk_no: int | None = None) -> int:
         simdi = time.strftime("%Y-%m-%dT%H:%M")
         imza = _imza(kayit_idler)
         con.execute(
-            "UPDATE bellek_topluluklar SET ozet=?, ozet_tarihi=?, durum='aktif' "
-            "WHERE topluluk_no=?",
-            (ozet, simdi, topluluk_no),
+            "UPDATE bellek_topluluklar SET ozet=?, ozet_tarihi=?, ozet_imza=?, "
+            "durum='aktif' WHERE topluluk_no=?",
+            (ozet, simdi, imza, topluluk_no),
         )
         con.commit()
         uretilen += 1
-        _log(
-            f"topluluk {topluluk_no}: özet üretildi ({len(ozet)} char, {len(kaynaklar)} kaynak)"
-        )
+        _log(f"topluluk {topluluk_no}: özet üretildi ({len(ozet)} char, {len(kaynaklar)} kaynak)")
     return uretilen
 
 
@@ -272,9 +264,7 @@ def _llm_ozet(kaynaklar: list[dict]) -> str | None:
 
     # Context bütçesi: en fazla MAKS_KAYNAK başlık
     goster = kaynaklar[:MAKS_KAYNAK]
-    liste = "\n".join(
-        f"- [{k['id']}] ({k['tip']}, {k['tarih']}) {k['baslik']}" for k in goster
-    )
+    liste = "\n".join(f"- [{k['id']}] ({k['tip']}, {k['tarih']}) {k['baslik']}" for k in goster)
     prompt = (
         "Aşağıdaki kayıtlar, bir bellek sisteminde ortak entity'ler üzerinden "
         "birlikte kümelenmiş kayıtlardır. Bu kümenin NE HAKKINDA olduğunu, "
@@ -285,14 +275,14 @@ def _llm_ozet(kaynaklar: list[dict]) -> str | None:
         f"{liste}"
     )
     payload = {
-        "model": ks.model_adi(),
+        "model": config.model_adi(),
         "messages": [{"role": "user", "content": prompt}],
         "temperature": 0,
         "max_tokens": 1024,
     }
     try:
         req = urllib.request.Request(
-            "http://localhost:8080/v1/chat/completions",
+            config.CHAT_URL,
             data=json.dumps(payload).encode(),
             headers={"Content-Type": "application/json"},
         )

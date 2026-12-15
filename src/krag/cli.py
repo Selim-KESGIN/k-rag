@@ -28,15 +28,17 @@ from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
 
-DB = Path(__file__).resolve().parent / "bellek.db"
+from . import config
 
-# --- PG ERISIM KATMANI (11 Eki: hafiza SQLite -> PostgreSQL'e migrasyon) ----
-# bellek_kayit + destek tablolar PG'de (bellek DB, port 5437). conn() artik
-# PG'ye bagli; sqlite3 arayuzunu taklit eder ki komutlar degismeden calissin.
-PG_HOST = "/home/gm/_cerebrum_hukuk/pg_sock"
-PG_PORT = 5437
-PG_DB = "krag_v3"
-PG_USER = "gm"
+DB = config.db_yolu()
+
+# --- PG ERISIM KATMANI — TEK KAYNAK config.py (config.toml / KRAG_PG_* env) --
+# bellek_kayit + destek tablolar PG'de; conn() artik PG'ye bagli; sqlite3
+# arayuzunu taklit eder ki komutlar degismeden calissin.
+PG_HOST = config.PG_HOST
+PG_PORT = config.PG_PORT
+PG_DB = config.PG_DB
+PG_USER = config.PG_USER
 
 
 class _PGRow:
@@ -112,9 +114,7 @@ class _PGCursor:
         sql = sql.replace("?", "%s")
         # FTS5 parametresi (sorgu ifadesi) -> tsquery formati
         if is_fts and params:
-            params = tuple(
-                self._fts5_to_tsquery(p) if isinstance(p, str) else p for p in params
-            )
+            params = tuple(self._fts5_to_tsquery(p) if isinstance(p, str) else p for p in params)
         return sql, (params if params is not None else ())
 
     @staticmethod
@@ -171,9 +171,7 @@ class _PGCursor:
         except Exception as e:
             # PG hatasini sqlite3.OperationalError'a cevir: mevcut except bloklari calissin
             raise sqlite3.OperationalError(str(e)) from e
-        self._cols = (
-            [d[0] for d in self._cur.description] if self._cur.description else []
-        )
+        self._cols = [d[0] for d in self._cur.description] if self._cur.description else []
         # INSERT ... RETURNING id -> lastrowid'i yakala
         if is_insert and self._cur.description:
             r = self._cur.fetchone()
@@ -217,9 +215,7 @@ class _PGConn:
     def __init__(self):
         import psycopg2
 
-        self._con = psycopg2.connect(
-            host=PG_HOST, port=PG_PORT, dbname=PG_DB, user=PG_USER
-        )
+        self._con = psycopg2.connect(host=PG_HOST, port=PG_PORT, dbname=PG_DB, user=PG_USER)
         self._con.autocommit = False
 
     def execute(self, sql, params=None):
@@ -332,7 +328,7 @@ def _sqlite_ro(path):
 # Türetilmiş artefakt: silinip yeniden kurulabilir; tek kaynak hep bellek tablosu.
 # Ağırlık bağımlılıklar (torch/transformers/numpy) YALNIZ fihrist komutlarında
 # lazy import edilir — bellek.py, torch yokken de çalışmalı (fail-safe doktrini).
-FIHRIST_MODEL = "/mnt/twinmos-data/ai_models/bge-m3-base"
+FIHRIST_MODEL = config.FIHRIST_MODEL_PATH
 FIHRIST_TAG = "bge-m3-base/elasialaw-2026"
 # Düzeltılmış E-10 kalibrasyonu (id=994): matched Top-1 [0.5224, 0.7257],
 # NO_MATCH max [0.4007, 0.5063] → gap orta noktası (kullanıcı onaylı, 17 Eyl)
@@ -340,15 +336,13 @@ FIHRIST_TAG = "bge-m3-base/elasialaw-2026"
 # 0.514 = bge-m3 asri kalibrasyon (eski; NO_MATCH max [0.4007, 0.5063] gap orta).
 # 0.71  = KULLANICI ONAYLI (10 Eki) 27B-5120 uzay esigi: pencere tau probe
 # (18:59) matched [0.740, 0.831] / unmatched [0.495, 0.676], gap orta ~0.708.
-# Gecici farkli deger: BELLEK_TAU env.
-TAU = float(os.environ.get("BELLEK_TAU", "0.71"))
+# Gecici farkli deger: BELLEK_TAU env (geriye-donuk) veya KRAG_FIHRIST_TAU.
+TAU = config.FIHRIST_TAU
 
 # Gecersizlik (10 Eki, kullanici karari): omuru dolmus kayit (valid_to gecmis)
 # SILINMEZ; panel/baslangic gibi otomatik context kanallarina ALINMAZ.
 # Kalici (valid_to NULL) her zaman alinir. valid_to yerel zamandadir (ekle damgasi).
-GECERLI_KAYIT = (
-    "(valid_to IS NULL OR replace(valid_to,'T',' ') > datetime('now','localtime'))"
-)
+GECERLI_KAYIT = "(valid_to IS NULL OR replace(valid_to,'T',' ') > datetime('now','localtime'))"
 
 
 def _fihrist_ensure_schema(con: sqlite3.Connection) -> None:
@@ -456,9 +450,7 @@ def _fihrist_load_vectors(con: sqlite3.Connection, granul: str = "raw"):
     ).fetchall()
     if not rows:
         return None, [], set()
-    mat = np.stack(
-        [np.frombuffer(r[1], dtype=np.float16).astype(np.float32) for r in rows]
-    )
+    mat = np.stack([np.frombuffer(r[1], dtype=np.float16).astype(np.float32) for r in rows])
     return mat, [r[0] for r in rows], {r[2] for r in rows}
 
 
@@ -535,9 +527,7 @@ def _harita_temizle(tl: str) -> str:
     kanonik olmalidir; kullanici onayli hijyen duzeltmesi."""
     import unicodedata  # noqa: PLC0415
 
-    return "".join(
-        c for c in unicodedata.normalize("NFD", tl) if not unicodedata.combining(c)
-    )
+    return "".join(c for c in unicodedata.normalize("NFD", tl) if not unicodedata.combining(c))
 
 
 def _harita_terimleri(basliklar: list[str], n: int = 5) -> list[str]:
@@ -589,8 +579,7 @@ def _panel_satir_kes(bas: str, max_n: int) -> str:
 
 
 # --- A2: donmus degerlerin kanonik kaynaklari (panel [5]) ---
-_KRAG_DIR = Path(os.environ.get("KRAG_DIR") or Path(__file__).resolve().parent)
-_KRAG_ART = _KRAG_DIR / "artefakt"
+_KRAG_ART = config.artefakt_dir()
 _DONMUZ_KAYNAKLAR: list[tuple[str, Path, str]] = [
     ("τ_req", _KRAG_ART / "tau_req.json", "tau_req"),
     ("τ_unit", _KRAG_ART / "tau_unit.json", "tau_unit"),
@@ -601,7 +590,7 @@ _DONMUZ_KAYNAKLAR: list[tuple[str, Path, str]] = [
 def _panel_ets_cap() -> str:
     """krag_ets.HARD_CAP'i dosyadan parse et (import yok; E1 donmus sabit)."""
     try:
-        metin = (_KRAG_DIR / "lib" / "krag_ets.py").read_text(encoding="utf-8")
+        metin = Path(__file__).with_name("krag_ets.py").read_text(encoding="utf-8")
         m = re.search(r"HARD_CAP\s*=\s*(\d+)", metin)
         if m:
             return m.group(1)
@@ -664,9 +653,7 @@ def cmd_panel(a) -> int:
             k_metin = f"[{k_izin} ({len(k_parts)})]"
         else:
             k_metin = "[bağlı kayıt yok]"
-        sat.append(
-            f"- {oid} ({tarih[:10]}) {_panel_satir_kes(bas, a.baslik_max)} {k_metin}"
-        )
+        sat.append(f"- {oid} ({tarih[:10]}) {_panel_satir_kes(bas, a.baslik_max)} {k_metin}")
     parcalar.append("\n".join(sat))
 
     # [2] SON KARARLAR
@@ -677,9 +664,7 @@ def cmd_panel(a) -> int:
         + " ORDER BY id DESC LIMIT ?",
         (a.karar_n,),
     ).fetchall():
-        sat.append(
-            f"- {rid} ({tarih[:10]}) {_panel_satir_kes(baslik or '', a.baslik_max)}"
-        )
+        sat.append(f"- {rid} ({tarih[:10]}) {_panel_satir_kes(baslik or '', a.baslik_max)}")
     parcalar.append("\n".join(sat))
 
     # [3] SON KAYITLAR (kullanici talimati, 3 Kasim 2026): son ecilen kayitlar
@@ -725,9 +710,7 @@ def cmd_panel(a) -> int:
     if kararlar:
         sat.append("SON 5 KARAR (gecerli):")
         for rid, konu, baslik, tarih in kararlar:
-            sat.append(
-                f"  - {rid} ({tarih[:10]}) [{konu}] {_panel_satir_kes(baslik or '', 60)}"
-            )
+            sat.append(f"  - {rid} ({tarih[:10]}) [{konu}] {_panel_satir_kes(baslik or '', 60)}")
     else:
         sat.append("  (gecerli karar yok)")
     acik = c.execute(
@@ -788,9 +771,7 @@ def cmd_panel(a) -> int:
         if len(fih) > 30:
             diger = ", ".join(f"{k}({n})" for k, n in fih[30:40])
             sat.append(
-                f"+{len(fih)-30} diger konu (ilk 10): "
-                + diger
-                + (", ..." if len(fih) > 40 else "")
+                f"+{len(fih)-30} diger konu (ilk 10): " + diger + (", ..." if len(fih) > 40 else "")
             )
     else:
         sat.append("  (yok)")
@@ -817,20 +798,15 @@ def cmd_panel(a) -> int:
     # [10] STALE/KALİTE (6.5, 21 Eki): stale oran + kopya + recall (V3 donmus)
     sat = ["[10] STALE/KALİTE (V3 donmus; 21 Eki)"]
     toplam = c.execute("SELECT COUNT(*) FROM bellek").fetchone()[0]
-    hist = c.execute(
-        "SELECT COUNT(*) FROM bellek WHERE status='historical'"
-    ).fetchone()[0]
-    sat.append(
-        f"  stale (historical) = {hist}/{toplam} ({hist/max(toplam,1)*100:.1f}%)"
-    )
+    hist = c.execute("SELECT COUNT(*) FROM bellek WHERE status='historical'").fetchone()[0]
+    sat.append(f"  stale (historical) = {hist}/{toplam} ({hist/max(toplam,1)*100:.1f}%)")
     sat.append("  effective stale (kume, supersession sonu) = 12.1% (olcum)")
     sat.append("  kopya oran (kume, collapse sonu) = 0.4% (olcum)")
     sat.append("  recall@kume (temiz gold) = 10/10 (olcum; 2026-10-22)")
     parcalar.append("\n".join(sat))
 
-    metin = (
-        "[BELLEK PANELI] otomatik | detay: bellek.py ara/liste <id> -d\n"
-        + "\n\n".join(parcalar)
+    metin = "[BELLEK PANELI] otomatik | detay: bellek.py ara/liste <id> -d\n" + "\n\n".join(
+        parcalar
     )
     print(metin)
     return 0
@@ -908,9 +884,7 @@ def cmd_ara(a) -> int:
         if a.tip:
             q += " AND b.tip = ?"
             p.append(a.tip)
-        q += (
-            " ORDER BY rank" if expr is not None else " ORDER BY id DESC"
-        ) + " LIMIT ?"
+        q += (" ORDER BY rank" if expr is not None else " ORDER BY id DESC") + " LIMIT ?"
         p.append(a.son)
         return q, p
 
@@ -960,9 +934,7 @@ def cmd_liste(a) -> int:
         rid, t, tip, konu, bas = row
         print(f"KAYIT {rid}: {t} [{konu}] ({tip}) {bas}")
         if a.tam:
-            metin = con.execute(
-                "SELECT metin FROM bellek WHERE id=?", (rid,)
-            ).fetchone()[0]
+            metin = con.execute("SELECT metin FROM bellek WHERE id=?", (rid,)).fetchone()[0]
             print(f"\n--- [{rid}] tam metin ({len(metin)} karakter) ---\n{metin}\n")
         else:
             print("tam metin icin: -d")
@@ -1076,9 +1048,7 @@ def _ekle_calistir(
     # eslesen adaylar icin cekilir.
     bn = _harita_temizle((baslik or "").lower())
     mn = _harita_temizle((metin or "").lower())
-    baslik_rows = con.execute(
-        "SELECT id, tarih, baslik FROM bellek ORDER BY id"
-    ).fetchall()
+    baslik_rows = con.execute("SELECT id, tarih, baslik FROM bellek ORDER BY id").fetchall()
     adaylar = [
         (rid, t_rec, bas)
         for rid, t_rec, bas in baslik_rows
@@ -1166,26 +1136,21 @@ def _ekle_calistir(
                     n_k = ky.entity_kenar_yaz(gcon, yeni_id, ents)
                     gcon.commit()
                     print(
-                        f"GRAPH: {len(ents)} entity, {n_k} yeni kenar "
-                        f"({', '.join(ents[:6])})"
+                        f"GRAPH: {len(ents)} entity, {n_k} yeni kenar " f"({', '.join(ents[:6])})"
                     )
                 else:
                     print("GRAPH: mevcut kayitlarla ortak entity yok")
             finally:
                 gcon.close()
         except Exception as e:  # noqa: BLE001 — fail-safe
-            print(
-                f"UYARI: graph baglama basarisiz (kayit YAZILDI): {e}", file=sys.stderr
-            )
+            print(f"UYARI: graph baglama basarisiz (kayit YAZILDI): {e}", file=sys.stderr)
         # Ekle self-contained (Dalga 1.4): daemon ile vektoru otomatik doldur.
         # bellek_vektor (PG krag_v3) upsert; fail-safe (daemon kapaliysa atla).
         try:
             v_durum, v_detay = _ekle_vektor_yaz(baslik, metin, yeni_id)
             print(f"VEKTÖR: {v_durum} — {v_detay}")
         except Exception as e:  # noqa: BLE001 — fail-safe
-            print(
-                f"UYARI: vektor doldurma hatasi (kayit YAZILDI): {e}", file=sys.stderr
-            )
+            print(f"UYARI: vektor doldurma hatasi (kayit YAZILDI): {e}", file=sys.stderr)
     # Acik olay baglamasi (10 Eki, kullanici emri): yeni kayit ACIK OLAY'a
     # otomatik baglanir (kayit_idler'e eklenir) — is kaydi olay'siz durmaz.
     # Acik olay yoksa UYARI: cizelgede gorunur delik olmasin.
@@ -1194,9 +1159,7 @@ def _ekle_calistir(
             "SELECT id, baslik FROM olaylar WHERE durum='acik' ORDER BY id DESC LIMIT 1"
         ).fetchone()
         if acik:
-            row = con.execute(
-                "SELECT kayit_idler FROM olaylar WHERE id=?", (acik[0],)
-            ).fetchone()
+            row = con.execute("SELECT kayit_idler FROM olaylar WHERE id=?", (acik[0],)).fetchone()
             mevcut = [x.strip() for x in (row[0] or "").split(";") if x.strip()]
             if str(yeni_id) not in mevcut:
                 mevcut.append(str(yeni_id))
@@ -1205,18 +1168,13 @@ def _ekle_calistir(
                 (";".join(mevcut), acik[0]),
             )
             con.commit()
-            print(
-                f"OLAY: kayit {yeni_id} → acik olay={acik[0]} baglandi "
-                f"({acik[1][:60]})"
-            )
+            print(f"OLAY: kayit {yeni_id} → acik olay={acik[0]} baglandi " f"({acik[1][:60]})")
         else:
             print(
                 "UYARI: acik olay YOK — bu kayit bir is olayinin altinda degil; "
                 "is kaydiysa once `olay-ac` kosulmaliydi"
             )
-    except (
-        Exception
-    ) as e:  # noqa: BLE001 — fail-safe: baglama hatasi kaydi dusurmeyecek
+    except Exception as e:  # noqa: BLE001 — fail-safe: baglama hatasi kaydi dusurmeyecek
         print(
             f"UYARI: acik olay baglamasi basarisiz (kayit YAZILDI): {e}",
             file=sys.stderr,
@@ -1357,9 +1315,7 @@ def _session_opencode_tara(
                         m = " ".join(x for x in parcalar if x).strip()
                     if m:
                         blocks.append((tc, m))
-            for u_txt, agent_c, tc, u_key in _session_cift_olustur(
-                users, blocks, max_kar
-            ):
+            for u_txt, agent_c, tc, u_key in _session_cift_olustur(users, blocks, max_kar):
                 sonuc.append((sid, f"s:{u_key}", int(u_key), tc, u_txt, agent_c))
         # --- ESKI format (dedup: yalnizca yeni formatta YOK olan session) --
         if session_id:
@@ -1446,9 +1402,7 @@ def cmd_session_import(a) -> int:
         print("HATA: bellek tablosu bos — baslangic esigi belirlenemiyor")
         return 1
     baslangic_iso = r[0]
-    baslangic_ms = int(
-        datetime.strptime(baslangic_iso, "%Y-%m-%dT%H:%M").timestamp() * 1000
-    )
+    baslangic_ms = int(datetime.strptime(baslangic_iso, "%Y-%m-%dT%H:%M").timestamp() * 1000)
     kayitlar = _session_opencode_tara(opdb, a.session, a.max_kar)
     kayitlar = [k for k in kayitlar if k[3] >= baslangic_ms]
     if a.son:
@@ -1558,8 +1512,7 @@ def cmd_session_import(a) -> int:
         if durum == "hata":
             hata += 1
             con.execute(
-                "UPDATE session_diyalog SET bellek_id=NULL, status='hata' "
-                "WHERE id=?",
+                "UPDATE session_diyalog SET bellek_id=NULL, status='hata' " "WHERE id=?",
                 (ledger_id,),
             )
             con.commit()
@@ -1579,9 +1532,7 @@ def cmd_session_import(a) -> int:
                 file=sys.stderr,
             )
         # Ledger ↔ bellek eslemesi
-        con.execute(
-            "UPDATE session_diyalog SET bellek_id=? WHERE id=?", (bid, ledger_id)
-        )
+        con.execute("UPDATE session_diyalog SET bellek_id=? WHERE id=?", (bid, ledger_id))
         con.commit()
         if durum == "yazildi":
             yazildi += 1
@@ -1643,10 +1594,7 @@ def cmd_session_yazi(a) -> int:
             "SELECT bellek_id FROM session_diyalog WHERE session_id=? AND dedup_key=?",
             (a.session, dkey),
         ).fetchone()
-        print(
-            f"SESSION-YAZI: DUP (ledger) — bellek_id={m[0] if m else 'N/A'}; "
-            "tekrar yazilmadi"
-        )
+        print(f"SESSION-YAZI: DUP (ledger) — bellek_id={m[0] if m else 'N/A'}; " "tekrar yazilmadi")
         return 0
     ledger_id = cur.lastrowid
     durum, bid = _ekle_calistir(
@@ -1758,10 +1706,7 @@ def cmd_degistir(a) -> int:
                 "kayit_id": a.kayit_id,
                 "degisen": {k: str(v)[:60] for k, v in degisen.items()},
                 "vektor": v_durum,
-                "yedek": {
-                    k: (str(v)[:60] if v is not None else None)
-                    for k, v in yedek.items()
-                },
+                "yedek": {k: (str(v)[:60] if v is not None else None) for k, v in yedek.items()},
             },
             indent=2,
             ensure_ascii=False,
@@ -1783,8 +1728,7 @@ def cmd_sil(a) -> int:
 
     con = conn()
     r = con.execute(
-        "SELECT id, baslik, metin, konu, tip, status, tarih, guven FROM bellek "
-        "WHERE id=?",
+        "SELECT id, baslik, metin, konu, tip, status, tarih, guven FROM bellek " "WHERE id=?",
         (a.kayit_id,),
     ).fetchone()
     if not r:
@@ -1812,8 +1756,7 @@ def cmd_sil(a) -> int:
                     "kayit_id": a.kayit_id,
                     "aciklama": "status='deleted' + valid_to=now() (geri doner)",
                     "yedek": {
-                        k: (str(v)[:60] if v is not None else None)
-                        for k, v in yedek.items()
+                        k: (str(v)[:60] if v is not None else None) for k, v in yedek.items()
                     },
                 },
                 indent=2,
@@ -1837,9 +1780,7 @@ def cmd_sil(a) -> int:
             (f"%{a.kayit_id}%",),
         ).fetchall()
         for row in rows:
-            mevcut = [
-                x.strip() for x in (row["kayit_idler"] or "").split(";") if x.strip()
-            ]
+            mevcut = [x.strip() for x in (row["kayit_idler"] or "").split(";") if x.strip()]
             if str(a.kayit_id) in mevcut:
                 mevcut.remove(str(a.kayit_id))
                 con.execute(
@@ -1857,10 +1798,7 @@ def cmd_sil(a) -> int:
                 "mod": "hard",
                 "kayit_id": a.kayit_id,
                 "aciklama": "bellek + vektor + kenar + olay/topluluk referansi (cascade)",
-                "yedek": {
-                    k: (str(v)[:60] if v is not None else None)
-                    for k, v in yedek.items()
-                },
+                "yedek": {k: (str(v)[:60] if v is not None else None) for k, v in yedek.items()},
             },
             indent=2,
             ensure_ascii=False,
@@ -1923,11 +1861,7 @@ def cmd_olay_ekle(a) -> int:
     if not ids:
         print("HATA: --kayitlar bos veya gecersiz (ornek: '1879, 1880-1884')")
         return 1
-    eksik = [
-        i
-        for i in ids
-        if not con.execute("SELECT 1 FROM bellek WHERE id=?", (i,)).fetchone()
-    ]
+    eksik = [i for i in ids if not con.execute("SELECT 1 FROM bellek WHERE id=?", (i,)).fetchone()]
     if eksik:
         print(f"HATA: bu kayit ID'leri bellekte YOK: {eksik}")
         return 1
@@ -1956,9 +1890,7 @@ def cmd_olay_ac(a) -> int:
         )
         return 1
     if not (a.baslik and len(a.baslik.strip()) >= 10):
-        print(
-            "HATA: olay basligi somut olmali (en az 10 karakter): hangi hat, ne yapiliyor?"
-        )
+        print("HATA: olay basligi somut olmali (en az 10 karakter): hangi hat, ne yapiliyor?")
         return 1
     t = datetime.now().strftime("%Y-%m-%dT%H:%M")
     cur = con.execute(
@@ -2292,9 +2224,7 @@ def _envanter_capa(con, hat: str):
     if not r:
         return None, None
     rid = int(r[0])
-    m2 = con.execute(
-        "SELECT COALESCE(metin,'') FROM bellek WHERE id=?", (rid,)
-    ).fetchone()
+    m2 = con.execute("SELECT COALESCE(metin,'') FROM bellek WHERE id=?", (rid,)).fetchone()
     yol = None
     for aday in re.findall(r"[\w\-./]*\.(?:md|txt)\b", m2[0] or ""):
         if os.path.isfile(aday):
@@ -2322,17 +2252,13 @@ def cmd_projeler(a) -> int:
             "ORDER BY kayit_sayisi DESC"
         ).fetchall()
     if not rows:
-        print(
-            "PROJELER: envanter bos — tohum veri data_faz0/projeler.jsonl'dan eklenir"
-        )
+        print("PROJELER: envanter bos — tohum veri data_faz0/projeler.jsonl'dan eklenir")
         return 0
     aktif = sum(1 for r in rows if _envanter_durum(con, r[0]) == "aktif")
     filt = f" (durum={a.durum})" if a.durum else ""
     print(f"PROJELER ENVANTERI: {len(rows)} hat{filt} · aktif={aktif}")
     for hat, _, ilk, son, _ in rows:
-        n = con.execute("SELECT COUNT(*) FROM bellek WHERE konu=?", (hat,)).fetchone()[
-            0
-        ]
+        n = con.execute("SELECT COUNT(*) FROM bellek WHERE konu=?", (hat,)).fetchone()[0]
         iso = [
             r[0]
             for r in con.execute(
@@ -2388,9 +2314,7 @@ def cmd_belgeler(a) -> int:
             "SELECT yol, amac, proje, referans_kayit_idler FROM belgeler ORDER BY yol"
         ).fetchall()
     if not rows:
-        print(
-            "BELGELER: envanter bos — tohum veri data_faz0/belgeler.jsonl'dan eklenir"
-        )
+        print("BELGELER: envanter bos — tohum veri data_faz0/belgeler.jsonl'dan eklenir")
         return 0
     filt = f" (proje={a.proje})" if a.proje else ""
     print(f"BELGE ENVANTERI: {len(rows)} belge{filt}")
@@ -2420,9 +2344,7 @@ def cmd_istatistik(a) -> int:
     lo, hi = con.execute("SELECT MIN(tarih), MAX(tarih) FROM bellek").fetchone()
     print(f"ISTATISTIK: bellek={n} fts={f} invariant={'OK' if n == f else 'KIRDI'}")
     print(f"tarih: {lo} .. {hi}")
-    for k, v in con.execute(
-        "SELECT konu, COUNT(*) FROM bellek GROUP BY 1 ORDER BY 2 DESC"
-    ):
+    for k, v in con.execute("SELECT konu, COUNT(*) FROM bellek GROUP BY 1 ORDER BY 2 DESC"):
         print(f"  {k:22s} {v}")
     return 0
 
@@ -2444,9 +2366,7 @@ def cmd_fihrist(a) -> int:
         print("FIHRIST: indeks bos — once 'bellek.py fihrist-sync' calistir")
         return 1
     if len(tags) > 1:
-        print(
-            f"UYARI: FARKLI model etiketleri {sorted(tags)} → 'fihrist-rebuild' gerekli"
-        )
+        print(f"UYARI: FARKLI model etiketleri {sorted(tags)} → 'fihrist-rebuild' gerekli")
     eksik = n_bellek - n_fih
     t0 = time.time()
     qv, dev, _load_s = _fihrist_embed([a.sorgu], batch_size=8)
@@ -2459,9 +2379,7 @@ def cmd_fihrist(a) -> int:
         f"fihrist={n_fih}/{n_bellek}" + (f" (eksik: {eksik})" if eksik > 0 else "")
     )
     if best < TAU:
-        print(
-            f"SONUC: NO_MATCH (max skor {best:.4f} < tau={TAU}) — asagidakiler aday degil"
-        )
+        print(f"SONUC: NO_MATCH (max skor {best:.4f} < tau={TAU}) — asagidakiler aday degil")
     for k in top:
         rid = ids[k]
         row = con.execute(
@@ -2508,10 +2426,7 @@ def _vektor_bosluk_doldur(con: sqlite3.Connection) -> int:
         "SELECT count(*) FROM bellek b LEFT JOIN bellek_vektor v "
         "ON v.bellek_id = b.id WHERE v.bellek_id IS NULL"
     ).fetchone()[0]
-    print(
-        f"VEKTOR(bellek_vektor) TAMAM: dolduruldu={doldu} atlandi={atlandi} "
-        f"-> f06={kalan}"
-    )
+    print(f"VEKTOR(bellek_vektor) TAMAM: dolduruldu={doldu} atlandi={atlandi} " f"-> f06={kalan}")
     return kalan
 
 
@@ -2538,8 +2453,7 @@ def _fihrist_sync_impl(con: sqlite3.Connection, full: bool) -> int:
         return 0
     dev = _fihrist_pick_device()
     print(
-        f"SYNC: {len(missing)} kayit embed ediliyor (cihaz={dev.type}, "
-        f"model={FIHRIST_TAG})..."
+        f"SYNC: {len(missing)} kayit embed ediliyor (cihaz={dev.type}, " f"model={FIHRIST_TAG})..."
     )
     texts = [f"{b}. {m}" for _id, b, m in missing]  # E-10 gate formatı: "başlık. metin"
     t0 = time.time()
@@ -2605,15 +2519,12 @@ def cmd_fihrist_verify(a) -> int:
     # yalniz raw granulu: re-embed karsilastirmasi 'baslik. metin' formatindadir (K7)
     sample = [
         r[0]
-        for r in con.execute(
-            "SELECT id FROM fihrist WHERE granul='raw' ORDER BY RANDOM() LIMIT 5"
-        )
+        for r in con.execute("SELECT id FROM fihrist WHERE granul='raw' ORDER BY RANDOM() LIMIT 5")
     ]
     rows = {
         r[0]: (r[1], r[2])
         for r in con.execute(
-            "SELECT id, baslik, metin FROM bellek WHERE id IN (%s)"
-            % ",".join("?" * len(sample)),
+            "SELECT id, baslik, metin FROM bellek WHERE id IN (%s)" % ",".join("?" * len(sample)),
             sample,
         )
     }
@@ -2686,9 +2597,7 @@ def _tree_line(con: sqlite3.Connection, turum: str, deger: str) -> str:
     """Tek satırlık tree context satırı (T-RAG 'textual statement' karşılığı)."""
     if turum == "kayit":
         bid = int(deger)
-        row = con.execute(
-            "SELECT konu, tip, baslik FROM bellek WHERE id=?", (bid,)
-        ).fetchone()
+        row = con.execute("SELECT konu, tip, baslik FROM bellek WHERE id=?", (bid,)).fetchone()
         if not row:
             return f"id={deger}: HATA — kayit yok"
         konu, tip, baslik = row
@@ -2719,9 +2628,7 @@ def _tree_line(con: sqlite3.Connection, turum: str, deger: str) -> str:
             f"atfetti: {fmt(cikis)} | atif alan: {fmt(giren)}"
         )
     if turum == "sinif":
-        n = con.execute(
-            "SELECT COUNT(*) FROM bellek WHERE konu=?", (deger,)
-        ).fetchone()[0]
+        n = con.execute("SELECT COUNT(*) FROM bellek WHERE konu=?", (deger,)).fetchone()[0]
         son = [
             r[0]
             for r in con.execute(
@@ -2797,9 +2704,7 @@ def _tree_link_new_record(
     metin: str | None,
 ) -> None:
     """FAZ 4: yeni kaydı omurgaya bağla (tablo yoksa sessizce geç; hata ekle'yi düşürmez)."""
-    tables = {
-        r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")
-    }
+    tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     if "varliklar" not in tables or "kenarlar" not in tables:
         return
     try:
@@ -2819,8 +2724,7 @@ def _tree_link_new_record(
         n_node += 1
         if parent:
             con.execute(
-                "INSERT INTO kenarlar (kaynak_id, hedef_id, turum)"
-                " VALUES (?, ?, 'sinif-uyesi')",
+                "INSERT INTO kenarlar (kaynak_id, hedef_id, turum)" " VALUES (?, ?, 'sinif-uyesi')",
                 (cur.lastrowid, parent[0]),
             )
             n_edge += 1
@@ -2856,8 +2760,7 @@ def _tree_link_new_record(
                 continue
             seen.add((node_id, hedef_node))
             con.execute(
-                "INSERT INTO kenarlar (kaynak_id, hedef_id, turum)"
-                " VALUES (?, ?, 'id-atif')",
+                "INSERT INTO kenarlar (kaynak_id, hedef_id, turum)" " VALUES (?, ?, 'id-atif')",
                 (cur.lastrowid, hn[0]),
             )
             n_edge += 1
@@ -2888,9 +2791,7 @@ def _ent_indeks(con):
         ham: dict[str, list] = {}
         if var_mi is not None:
             try:
-                for bid, ad, tur in con.execute(
-                    "SELECT bellek_id, ad, turum FROM entiteler"
-                ):
+                for bid, ad, tur in con.execute("SELECT bellek_id, ad, turum FROM entiteler"):
                     k = _ent_norm(str(ad))
                     ham.setdefault(k, []).append((int(bid), str(ad), str(tur)))
             except sqlite3.OperationalError as e:  # fail-safe (R7)
@@ -2950,9 +2851,7 @@ def _bolge_oneri(anahtar: str, con) -> str | None:
     Çikti hi id= satiri icermaz — gold/K0 parse'u etkilenmez. None = degil.
     """
     try:
-        birimler = con.execute(
-            "SELECT bolge_ad, entite_ad FROM bolge_birimi"
-        ).fetchall()
+        birimler = con.execute("SELECT bolge_ad, entite_ad FROM bolge_birimi").fetchall()
         oncelikler = dict(
             con.execute(
                 "SELECT ad, COALESCE((SELECT MIN(oncelik) FROM bolge_birimi WHERE bolge_ad=ad), 10)"
@@ -2965,9 +2864,7 @@ def _bolge_oneri(anahtar: str, con) -> str | None:
     if not hedef:
         return None
     idx = _ent_indeks(con) or {}
-    id_konu: dict[int, str] = {
-        r[0]: r[1] for r in con.execute("SELECT id, konu FROM bellek")
-    }
+    id_konu: dict[int, str] = {r[0]: r[1] for r in con.execute("SELECT id, konu FROM bellek")}
     bolge_konular = dict(con.execute("SELECT ad, konu FROM bolgeler"))
 
     def hucre(entite_ad: str, konu_bolge: str) -> set[int]:
@@ -3021,13 +2918,9 @@ def cmd_tree_search(a) -> int:
         print(f"TREE-SEARCH {spec}:")
         if "HATA" in m:
             # entity-ad cakismasi (orn. K5237): kNNN deseni ama kayit yok → entiteler.ad
-            er = con.execute(
-                "SELECT bellek_id FROM entiteler WHERE ad=?", (spec,)
-            ).fetchone()
+            er = con.execute("SELECT bellek_id FROM entiteler WHERE ad=?", (spec,)).fetchone()
             if er:
-                print(
-                    f"  (kayit {spec[1:]} yok — entity ad olarak cozuldu; kaynak kayit: {er[0]})"
-                )
+                print(f"  (kayit {spec[1:]} yok — entity ad olarak cozuldu; kaynak kayit: {er[0]})")
                 print("  " + _tree_line(con, "kayit", str(er[0])))
             else:
                 print("  " + m)
@@ -3136,8 +3029,7 @@ def _tree_build(con: sqlite3.Connection) -> dict:
 
     def _node(turum: str, ad: str, parent: int | None, kaynak: str) -> int:
         cur = con.execute(
-            "INSERT INTO varliklar (turum, ad, parent_id, kaynak_kol)"
-            " VALUES (?, ?, ?, ?)",
+            "INSERT INTO varliklar (turum, ad, parent_id, kaynak_kol)" " VALUES (?, ?, ?, ?)",
             (turum, ad, parent, kaynak),
         )
         counters[f"nodes_{turum}"] += 1
@@ -3159,9 +3051,7 @@ def _tree_build(con: sqlite3.Connection) -> dict:
         sinif_ids[ad] = _node("sinif", ad, None, "siniflar.ad")
 
     # 2) Kayit duğmeleri + sinif-uyesi kenarlari (bellek ORDER BY id → deterministik)
-    rows = con.execute(
-        "SELECT id, konu, etiket, baslik, metin FROM bellek ORDER BY id"
-    ).fetchall()
+    rows = con.execute("SELECT id, konu, etiket, baslik, metin FROM bellek ORDER BY id").fetchall()
     kayit_node: dict[int, int] = {}
     for bid, konu, etiket, _baslik, _metin in rows:
         parent = sinif_ids.get(konu)
@@ -3276,9 +3166,7 @@ def cmd_tree_status(a) -> int:
             beklenen.add((src, kayit_nodes[hedef_bid]))
     maddi = {
         (r[0], r[1])
-        for r in con.execute(
-            "SELECT kaynak_id, hedef_id FROM kenarlar WHERE turum='id-atif'"
-        )
+        for r in con.execute("SELECT kaynak_id, hedef_id FROM kenarlar WHERE turum='id-atif'")
     }
     eksik = beklenen - maddi
     fazla = maddi - beklenen
@@ -3302,9 +3190,7 @@ def cmd_tree_status(a) -> int:
         print("TREE-STATUS: FAIL (orfan düğüm veya kayıt düğümü eksik)")
         return 1
     if not ok2:
-        print(
-            f"TREE-STATUS: FAIL (id-atif kenar uyuşmazlığı; örn. {sorted(eksik)[:3]})"
-        )
+        print(f"TREE-STATUS: FAIL (id-atif kenar uyuşmazlığı; örn. {sorted(eksik)[:3]})")
         return 1
     print("TREE-STATUS: PASS")
     return 0
@@ -3314,9 +3200,7 @@ def cmd_tree_show(a) -> int:
     """Kayıt → tree bağlamı: sınıf, etiketler, çıkış/giriş id-atif (reverse crosstref)."""
     con = conn()
     _tree_ensure_schema(con)
-    row = con.execute(
-        "SELECT id, konu, tip, baslik FROM bellek WHERE id=?", (a.id,)
-    ).fetchone()
+    row = con.execute("SELECT id, konu, tip, baslik FROM bellek WHERE id=?", (a.id,)).fetchone()
     if not row:
         print(f"HATA: kayit {a.id} yok")
         return 1
@@ -3338,18 +3222,14 @@ def cmd_tree_show(a) -> int:
     ]
     cikis, giren = [], []
     for (hedef,) in con.execute(
-        "SELECT hedef_id FROM kenarlar"
-        " WHERE kaynak_id=? AND turum='id-atif' ORDER BY id",
+        "SELECT hedef_id FROM kenarlar" " WHERE kaynak_id=? AND turum='id-atif' ORDER BY id",
         (node,),
     ):
-        ad = con.execute(
-            "SELECT id, ad FROM varliklar WHERE id=?", (int(hedef),)
-        ).fetchone()
+        ad = con.execute("SELECT id, ad FROM varliklar WHERE id=?", (int(hedef),)).fetchone()
         if ad:
             cikis.append(int(ad[0][1:]))
     for (kaynak,) in con.execute(
-        "SELECT kaynak_id FROM kenarlar"
-        " WHERE hedef_id=? AND turum='id-atif' ORDER BY id",
+        "SELECT kaynak_id FROM kenarlar" " WHERE hedef_id=? AND turum='id-atif' ORDER BY id",
         (node,),
     ):
         ad = con.execute("SELECT ad FROM bolgeler", (int(kaynak),)).fetchone()
@@ -3390,9 +3270,7 @@ def _rota_siniflandir(soru: str, ham_adlar: set[str]) -> tuple[str, str]:
     return "C", "eslesme yok"
 
 
-def _rota_kanal_T(
-    con: sqlite3.Connection, soru: str, limit: int
-) -> tuple[list[int], list[str]]:
+def _rota_kanal_T(con: sqlite3.Connection, soru: str, limit: int) -> tuple[list[int], list[str]]:
     """Tag-chain v0 — K3 GATE kurallarinin birebir portu (krag_k3_olcum.py).
 
     seed = alt dizgi kalibi (en uzun oncelikli); komşu = en az 2 ortak kayit,
@@ -3408,9 +3286,7 @@ def _rota_kanal_T(
         k = _rota_norm(ad)
         hucre.setdefault(k, set()).add(bid)
         ham_anahtar.setdefault(ad.lower(), k)
-    kalip = re.compile(
-        "|".join(re.escape(a) for a in sorted(ham_anahtar, key=len, reverse=True))
-    )
+    kalip = re.compile("|".join(re.escape(a) for a in sorted(ham_anahtar, key=len, reverse=True)))
     bulunan = set(kalip.findall(soru.lower()))
     isabet = {ham_anahtar[a] for a in bulunan}
     ana_kume: set[int] = set()
@@ -3435,9 +3311,7 @@ def _rota_kanal_T(
     return liste[:limit], sorted(isabet)
 
 
-def _rota_kanal_C(
-    con: sqlite3.Connection, sorgu: str, topk: int
-) -> list[tuple[int, float]]:
+def _rota_kanal_C(con: sqlite3.Connection, sorgu: str, topk: int) -> list[tuple[int, float]]:
     """5.1: Bellek_vektor (selimkeskin) cosine Top-K — TEK semantik katman.
 
     Fihrist (bge-m3) artik GEREKMEZ: bellek_vektor (selimkeskin, 1024-dim)
@@ -3472,8 +3346,7 @@ def cmd_rota(a) -> int:
             return 0
         yeri = ",".join("?" * len(adaylar))
         rows = con.execute(
-            f"SELECT id, tarih, konu, tip, baslik FROM bellek "
-            f"WHERE id IN ({yeri}) ORDER BY id",
+            f"SELECT id, tarih, konu, tip, baslik FROM bellek " f"WHERE id IN ({yeri}) ORDER BY id",
             adaylar,
         ).fetchall()
         print(
@@ -3499,8 +3372,7 @@ def cmd_rota(a) -> int:
     )
     if en_yuksek < TAU:
         print(
-            f"SONUC: NO_MATCH (max skor {en_yuksek:.4f} < tau={TAU}) — "
-            "asagidakiler aday degil"
+            f"SONUC: NO_MATCH (max skor {en_yuksek:.4f} < tau={TAU}) — " "asagidakiler aday degil"
         )
     for rid, sk in sonuc:
         row = con.execute(
@@ -3519,22 +3391,18 @@ def cmd_rota(a) -> int:
 # set edilir → V2 okuma katmanı ve V1 yazma katmanı AYNI DB'yi görür.
 # Proje bellek.db (_k-rag_v2/bellek.db) yalnız geliştirme/test içindir;
 # proje testleri yolu hardcoded (PROJ/"bellek.db") — bu env onları etkilemez.
-# Lazy import: komut çağrılmadan V2 dizinine dokunulmaz (fail-safe doktrini).
-
-_KRAG_V3_LIB = Path("/home/gm/_krag-v3/lib")
+# Lazy import: agir moduller komut çağrılmadan yüklenmez (fail-safe doktrini).
 
 
 def _v2_import(modul_adi: str):
-    if str(_KRAG_V3_LIB) not in sys.path:
-        sys.path.insert(0, str(_KRAG_V3_LIB))
-    # PG migrasyonu (11 Eki): bellek.py PG'de calisir; V2 okuma katmani da
-    # AYNI canli PG'yi gormeli. KRAG_DB temizlenir → krag_pg.baglanti()
-    # varsayilan olarak PG'yi dondurur (KRAG_DB set = SQLite test modu).
-    # (Eski: os.environ["KRAG_DB"] = str(DB) → stale SQLite'e yonlendiriyordu.)
+    """Paket içi lazy import (krag.<modul>); KRAG_DB temizlenir → krag_pg
+    varsayılan olarak PG'yi döndürür (KRAG_DB set = SQLite test modu)."""
+    # PG migrasyonu (11 Eki): bellek.py PG'de calisir; okuma katmani da
+    # AYNI canli PG'yi gormeli.
     os.environ.pop("KRAG_DB", None)
     import importlib
 
-    return importlib.import_module(modul_adi)
+    return importlib.import_module(f"krag.{modul_adi}")
 
 
 def cmd_krag_graph(a) -> int:
@@ -3578,9 +3446,7 @@ def cmd_zincir(a) -> int:
             "SELECT id, baslik, tip, tarih FROM bellek WHERE id=?", (a.id,)
         ).fetchone()
         if bas is None:
-            print(
-                json.dumps({"hata": f"kayıt bulunamadı: id={a.id}"}, ensure_ascii=False)
-            )
+            print(json.dumps({"hata": f"kayıt bulunamadı: id={a.id}"}, ensure_ascii=False))
             return 1
         # B9: as-of filtresi — T aninda aktif iliskiler (valid_from <= T ve
         # valid_to NULL veya > T). as-of yoksa tum iliskiler (eski davranis).
@@ -3662,9 +3528,7 @@ def cmd_contradicts(a) -> int:
 
     con = conn()
     try:
-        yeni = con.execute(
-            "SELECT id, baslik FROM bellek WHERE id=?", (a.yeni_id,)
-        ).fetchone()
+        yeni = con.execute("SELECT id, baslik FROM bellek WHERE id=?", (a.yeni_id,)).fetchone()
         eski = con.execute(
             "SELECT id, baslik, status FROM bellek WHERE id=?", (a.eski_id,)
         ).fetchone()
@@ -3777,20 +3641,13 @@ def cmd_kenar(a) -> int:
     con = conn()
     try:
         for rid in (a.kaynak, a.hedef):
-            r = con.execute(
-                "SELECT id, baslik FROM bellek WHERE id=?", (rid,)
-            ).fetchone()
+            r = con.execute("SELECT id, baslik FROM bellek WHERE id=?", (rid,)).fetchone()
             if r is None:
-                print(
-                    json.dumps(
-                        {"hata": f"kayıt bulunamadı: id={rid}"}, ensure_ascii=False
-                    )
-                )
+                print(json.dumps({"hata": f"kayıt bulunamadı: id={rid}"}, ensure_ascii=False))
                 return 1
         # Mükerrer kontrolu
         dup = con.execute(
-            "SELECT 1 FROM bellek_kenarlari "
-            "WHERE from_id=? AND to_id=? AND rel_type=?",
+            "SELECT 1 FROM bellek_kenarlari " "WHERE from_id=? AND to_id=? AND rel_type=?",
             (a.kaynak, a.hedef, a.tip),
         ).fetchone()
         if dup:
@@ -3889,9 +3746,7 @@ def cmd_claim_evidence(a) -> int:
             "kaynak_tip": r["kaynak_tip"],
             "kaynak_id": r["kaynak_id"],
             "kaynak_guvenilirlik": (
-                float(r["kaynak_guvenilirlik"])
-                if r["kaynak_guvenilirlik"] is not None
-                else None
+                float(r["kaynak_guvenilirlik"]) if r["kaynak_guvenilirlik"] is not None else None
             ),
         }
         # evidence: claim'e bagli destekleyici kenarlar (iki yonlu)
@@ -3916,9 +3771,7 @@ def cmd_claim_evidence(a) -> int:
                         "baslik": er["baslik"],
                         "tip": er["tip"],
                         "status": er["status"],
-                        "guven": (
-                            float(er["guven"]) if er["guven"] is not None else None
-                        ),
+                        "guven": (float(er["guven"]) if er["guven"] is not None else None),
                         "rel_type": e["rel_type"],
                         "yon": yon,
                     }
@@ -4024,8 +3877,7 @@ def _dogrula_kume(con, kume: list[int]) -> tuple[list, list, dict]:
     rapor = []
     for rid in kume:
         r = con.execute(
-            "SELECT id, baslik, tip, status, guven, kaynak_guvenilirlik "
-            "FROM bellek WHERE id=?",
+            "SELECT id, baslik, tip, status, guven, kaynak_guvenilirlik " "FROM bellek WHERE id=?",
             (rid,),
         ).fetchone()
         if not r:
@@ -4037,11 +3889,7 @@ def _dogrula_kume(con, kume: list[int]) -> tuple[list, list, dict]:
             [rid, rid] + list(SUPPORTIVE),
         ).fetchone()[0]
         guven = float(r["guven"]) if r["guven"] is not None else None
-        kg = (
-            float(r["kaynak_guvenilirlik"])
-            if r["kaynak_guvenilirlik"] is not None
-            else None
-        )
+        kg = float(r["kaynak_guvenilirlik"]) if r["kaynak_guvenilirlik"] is not None else None
         durum = "desteklenen" if e > 0 else "dogrulanamayan"
         rapor.append(
             {
@@ -4063,9 +3911,7 @@ def _dogrula_kume(con, kume: list[int]) -> tuple[list, list, dict]:
     kset = set(kume)
     for rr in rows:
         if rr["from_id"] in kset and rr["to_id"] in kset:
-            celiskiler.append(
-                {"kenar": [rr["from_id"], rr["to_id"]], "rel": rr["rel_type"]}
-            )
+            celiskiler.append({"kenar": [rr["from_id"], rr["to_id"]], "rel": rr["rel_type"]})
     ozet = {
         "toplam": len(kume),
         "desteklenen": sum(1 for x in rapor if x["durum"] == "desteklenen"),
@@ -4091,11 +3937,7 @@ def cmd_dogrula(a) -> int:
     try:
         kume = a.ids
         if not kume:
-            print(
-                json.dumps(
-                    {"sonuc": "hata", "hata": "en az 1 id gerekli"}, ensure_ascii=False
-                )
-            )
+            print(json.dumps({"sonuc": "hata", "hata": "en az 1 id gerekli"}, ensure_ascii=False))
             return 1
         rapor, celiskiler, ozet = _dogrula_kume(con, kume)
         print(
@@ -4124,7 +3966,8 @@ def _kons_llm(prompt: str, max_tokens: int = 1024) -> str | None:
     """
     import urllib.request
 
-    ks = _v2_import("krag_sabitler")
+    from . import config as ks
+
     payload = {
         "model": ks.model_adi(),
         "messages": [{"role": "user", "content": prompt}],
@@ -4133,7 +3976,7 @@ def _kons_llm(prompt: str, max_tokens: int = 1024) -> str | None:
     }
     try:
         req = urllib.request.Request(
-            "http://localhost:8080/v1/chat/completions",
+            config.CHAT_URL,
             data=json.dumps(payload).encode(),
             headers={"Content-Type": "application/json"},
         )
@@ -4279,10 +4122,7 @@ def cmd_konsolidasyon(a) -> int:
                         "duplicate_kumeler": {
                             "toplam": len(kumeler),
                             "kenar_sayisi": len(rows),
-                            "adaylar": [
-                                {"kume": k[:8], "buyukluk": len(k)}
-                                for k in kumeler[:20]
-                            ],
+                            "adaylar": [{"kume": k[:8], "buyukluk": len(k)} for k in kumeler[:20]],
                         },
                         "epizodik_gruplar": {
                             "toplam": len(epizodik_gruplar),
@@ -4315,9 +4155,7 @@ def cmd_konsolidasyon(a) -> int:
         for kume in kumeler[:limit]:
             kayitlar = con.execute(
                 "SELECT id, tarih, tip, konu, baslik, metin FROM bellek "
-                "WHERE id IN ({}) AND status='active'".format(
-                    ",".join("?" * len(kume))
-                ),
+                "WHERE id IN ({}) AND status='active'".format(",".join("?" * len(kume))),
                 kume,
             ).fetchall()
             if len(kayitlar) < 2:
@@ -4365,9 +4203,7 @@ def cmd_konsolidasyon(a) -> int:
                 durum_kume = "etiket_only"
                 asiller = {t for (f, t) in kenarlar if f in kume or t in kume}
                 for kid in [x for x in kume if x not in asiller]:
-                    con.execute(
-                        "UPDATE bellek SET status='historical' WHERE id=?", (kid,)
-                    )
+                    con.execute("UPDATE bellek SET status='historical' WHERE id=?", (kid,))
             con.commit()
             rapor.append(
                 {
@@ -4485,9 +4321,7 @@ def _controller_leak_check(top_k: int = 50) -> dict:
     # her sorgu icin embed -> atomic top-K (psycopg2 dogrudan, pg_vektor_topk deseni)
     import psycopg2
 
-    con = psycopg2.connect(
-        "host=/home/gm/_cerebrum_hukuk/pg_sock port=5437 dbname=krag_v3 user=gm"
-    )
+    con = psycopg2.connect(config.pg_dsn())
     cur = con.cursor()
     total_donan = 0
     non_active = 0
@@ -4554,15 +4388,9 @@ def cmd_controller(a) -> int:
 
     # [1] YASAM DONUSU
     total = c.execute("SELECT COUNT(*) FROM bellek").fetchone()[0]
-    active = c.execute("SELECT COUNT(*) FROM bellek WHERE status='active'").fetchone()[
-        0
-    ]
-    historical = c.execute(
-        "SELECT COUNT(*) FROM bellek WHERE status='historical'"
-    ).fetchone()[0]
-    deleted = c.execute(
-        "SELECT COUNT(*) FROM bellek WHERE status='deleted'"
-    ).fetchone()[0]
+    active = c.execute("SELECT COUNT(*) FROM bellek WHERE status='active'").fetchone()[0]
+    historical = c.execute("SELECT COUNT(*) FROM bellek WHERE status='historical'").fetchone()[0]
+    deleted = c.execute("SELECT COUNT(*) FROM bellek WHERE status='deleted'").fetchone()[0]
 
     # [2] INTENTIONAL FORGETTING (empirik: potansiyel sizinti; mekanik: atomic filtre)
     hist_null_validto = c.execute(
@@ -4640,7 +4468,8 @@ def cmd_reasoning(a) -> int:
 
     ets = _v2_import("krag_ets")
     kpg = _v2_import("krag_pg")
-    ks = _v2_import("krag_sabitler")
+    from . import config as ks
+
     krouter = _v2_import("krag_router")
 
     if not ets._embed_daemon_hazir():
@@ -4748,7 +4577,7 @@ def cmd_reasoning(a) -> int:
         bilgi_yok = False
         try:
             req = urllib.request.Request(
-                "http://localhost:8080/v1/chat/completions",
+                config.CHAT_URL,
                 data=json.dumps(payload).encode(),
                 headers={"Content-Type": "application/json"},
             )
@@ -4820,9 +4649,7 @@ def cmd_kb_route(a) -> int:
     # KB envanteri (dinamik, salt okunur)
     kb_envanteri: dict = {}
     try:
-        con = psycopg2.connect(
-            "host=/home/gm/_cerebrum_hukuk/pg_sock port=5437 dbname=krag_v3 user=gm"
-        )
+        con = psycopg2.connect(config.pg_dsn())
         cur = con.cursor()
         cur.execute("SELECT count(*) FROM bellek")
         kb_envanteri["V3 (krag_v3)"] = {
@@ -4832,7 +4659,7 @@ def cmd_kb_route(a) -> int:
         }
         con.close()
         con = psycopg2.connect(
-            "host=/home/gm/_cerebrum_hukuk/pg_sock port=5437 dbname=hukuk user=gm"
+            f"host={config.PG_HOST} port={config.PG_PORT} dbname=hukuk user={config.PG_USER}"
         )
         cur = con.cursor()
         cur.execute("SELECT count(*) FROM normative_units")
@@ -4843,7 +4670,7 @@ def cmd_kb_route(a) -> int:
         }
         con.close()
         con = psycopg2.connect(
-            "host=/home/gm/_cerebrum_hukuk/pg_sock port=5437 dbname=bellek user=gm"
+            f"host={config.PG_HOST} port={config.PG_PORT} dbname=bellek user={config.PG_USER}"
         )
         cur = con.cursor()
         cur.execute("SELECT count(*) FROM bellek")
@@ -4888,9 +4715,7 @@ def cmd_kb_route(a) -> int:
         gerekce = f"{len(sinyaller)} hukuk sinyali: {', '.join(sinyaller[:5])}"
     else:
         hedef = "V3 (krag_v3)"
-        gerekce = (
-            f"bellek/kayit sorusu (hukuk sinyali {len(sinyaller)} < 2) → V3 default"
-        )
+        gerekce = f"bellek/kayit sorusu (hukuk sinyali {len(sinyaller)} < 2) → V3 default"
 
     print(
         json.dumps(
@@ -4927,8 +4752,8 @@ def cmd_krag_tree_traverse(a) -> int:
     return 0
 
 
-_RERANK_URL = "http://127.0.0.1:8090"
-_EMBED_URL = "http://127.0.0.1:8091"
+_RERANK_URL = config.RERANK_URL
+_EMBED_URL = config.DAEMON_URL
 
 
 def _embed_vstr(vec: list[float]) -> str:
@@ -4960,9 +4785,7 @@ def _ekle_vektor_yaz(baslik: str, metin: str, yeni_id: int) -> tuple[str, str]:
         return "atlandı", f"embed daemon yanıt vermedi ({type(e).__name__})"
 
     try:
-        istek = _json.dumps(
-            {"items": [{"baslik": baslik or "", "metin": metin or ""}]}
-        ).encode()
+        istek = _json.dumps({"items": [{"baslik": baslik or "", "metin": metin or ""}]}).encode()
         req = urllib.request.Request(
             _EMBED_URL + "/embed",
             data=istek,
@@ -5012,15 +4835,11 @@ def _rerank_kume(sorgu: str, kume: list[dict]) -> tuple[list[dict], dict]:
             "neden": f"rerank servisi yanıt vermedi ({type(e).__name__})",
         }
 
-    con = _v2_import(
-        "krag_pg"
-    ).baglanti()  # PG krag_v3 (FTS+normal; SQLite arsip degil)
+    con = _v2_import("krag_pg").baglanti()  # PG krag_v3 (FTS+normal; SQLite arsip degil)
     try:
         metinler: list[str | None] = []
         for rec in kume:
-            r = con.execute(
-                "SELECT baslik, metin FROM bellek WHERE id=?", (rec["id"],)
-            ).fetchone()
+            r = con.execute("SELECT baslik, metin FROM bellek WHERE id=?", (rec["id"],)).fetchone()
             if not r or not (r["baslik"] or "") and not (r["metin"] or ""):
                 metinler.append(None)
             else:
@@ -5029,9 +4848,7 @@ def _rerank_kume(sorgu: str, kume: list[dict]) -> tuple[list[dict], dict]:
         if not idx:
             return kume, {"durum": "atlandı", "neden": "skorlanabilir metin yok"}
 
-        istek = _json.dumps(
-            {"query": sorgu, "candidates": [metinler[i] for i in idx]}
-        ).encode()
+        istek = _json.dumps({"query": sorgu, "candidates": [metinler[i] for i in idx]}).encode()
     finally:
         con.close()
 
@@ -5051,9 +4868,7 @@ def _rerank_kume(sorgu: str, kume: list[dict]) -> tuple[list[dict], dict]:
 
     for i, s in zip(idx, sonuc_rr["scores"]):
         kume[i]["rerank_skor"] = round(s, 3)  # idx = kume icindeki konum
-    sirali = sorted(
-        kume, key=lambda e: e.get("rerank_skor", float("-inf")), reverse=True
-    )
+    sirali = sorted(kume, key=lambda e: e.get("rerank_skor", float("-inf")), reverse=True)
     degerler = [e["rerank_skor"] for e in sirali if "rerank_skor" in e]
     top1 = max(degerler) if degerler else None
     top2 = sorted(degerler, reverse=True)[1] if len(degerler) > 1 else None
@@ -5064,9 +4879,7 @@ def _rerank_kume(sorgu: str, kume: list[dict]) -> tuple[list[dict], dict]:
         # kodda sabit esik YOK (06 Eki kullanicu karari: 256k baglamli 4b raporu tam sonuctan okur).
         "top_1_skor": round(top1, 3) if top1 is not None else None,
         "top_2_skor": round(top2, 3) if top2 is not None else None,
-        "fark": (
-            round(top1 - top2, 3) if (top1 is not None and top2 is not None) else None
-        ),
+        "fark": (round(top1 - top2, 3) if (top1 is not None and top2 is not None) else None),
     }
 
 
@@ -5091,8 +4904,7 @@ def cmd_krag_rota_v2(a) -> int:
     sonuc = ets.ets_sorgu(a.sorgu, kanal=kanal, hedef=hedef, top=50, vektor=vektor_mod)
     if vektor_mod:
         print(
-            f"# HYBRID: semantic (daemon :8091) birincil + BM25 fuzyon | "
-            f"kanal={kanal}",
+            f"# HYBRID: semantic (daemon :8091) birincil + BM25 fuzyon | " f"kanal={kanal}",
             file=sys.stderr,
         )
     # 4.1: --as-of record-level zaman filtresi (T aninda aktif kayitlar).
@@ -5192,9 +5004,7 @@ def cmd_zaman_durum(a) -> int:
         "konu": a.konu,
         "t": T,
         "toplam_aktif": sum(r["n"] for r in rows),
-        "tip_bazli": [
-            {"tip": r["tip"], "sayi": r["n"], "en_yeni": r["en_yeni"]} for r in rows
-        ],
+        "tip_bazli": [{"tip": r["tip"], "sayi": r["n"], "en_yeni": r["en_yeni"]} for r in rows],
         "gecerli_uc": (
             {
                 "id": uc["id"],
@@ -5289,19 +5099,13 @@ def _rerank_havuz(sorgu: str, kume_ids: set[int]) -> dict | None:
     except Exception:  # noqa: BLE001 — fail-safe amaciyla genis yakalama
         return None
 
-    con = _v2_import(
-        "krag_pg"
-    ).baglanti()  # PG krag_v3 (FTS+normal; SQLite arsip degil)
+    con = _v2_import("krag_pg").baglanti()  # PG krag_v3 (FTS+normal; SQLite arsip degil)
     try:
         parcalar = ke.cumle_parcalari(sorgu)
-        havuz = ke.pool_bm25(
-            con, sorgu, 50, parcalar=parcalar if len(parcalar) >= 2 else None
-        )
+        havuz = ke.pool_bm25(con, sorgu, 50, parcalar=parcalar if len(parcalar) >= 2 else None)
         metinler: list[str | None] = []
         for rid in list(havuz.keys()):
-            r = con.execute(
-                "SELECT baslik, metin FROM bellek WHERE id=?", (rid,)
-            ).fetchone()
+            r = con.execute("SELECT baslik, metin FROM bellek WHERE id=?", (rid,)).fetchone()
             if not r or not ((r["baslik"] or "") and (r["metin"] or "")):
                 metinler.append(None)
             else:
@@ -5315,9 +5119,7 @@ def _rerank_havuz(sorgu: str, kume_ids: set[int]) -> dict | None:
         return None  # skorlanacak yeterli aday yok — blok anlamsiz olurdu
 
     try:
-        istek = _json.dumps(
-            {"query": sorgu, "candidates": [metinler[i] for i in idx]}
-        ).encode()
+        istek = _json.dumps({"query": sorgu, "candidates": [metinler[i] for i in idx]}).encode()
         req = urllib.request.Request(
             _RERANK_URL + "/rerank",
             data=istek,
@@ -5360,7 +5162,8 @@ def cmd_krag_fihrist_tam(a) -> int:
     İstatistik stderr'e — stdout saf indeks metnidir (context'e doğrudan girer).
     Token tahmini ölçülü orandan: FAZ 5 = 30.636 tok / 1.309 kayıt.
     """
-    ks = _v2_import("krag_sabitler")
+    from . import config as ks
+
     kf = _v2_import("krag_fihrist")
 
     con = _sqlite_ro(ks.db_yolu())
@@ -5452,9 +5255,7 @@ def cmd_worker(_args: "argparse.Namespace") -> int:
         # Header + data framing: tam rapor MCP tarafinda olusturulur;
         # cevap = bir header (chunks: N) + N adet 4KB data satiri
         # (satirlar kisa kalir, transport readuntil limiti asilmasin).
-        parcalar = [
-            stdout_text[i : i + CHUNK] for i in range(0, len(stdout_text), CHUNK)
-        ]
+        parcalar = [stdout_text[i : i + CHUNK] for i in range(0, len(stdout_text), CHUNK)]
         yaz({"exit": exit_code, "stderr": stderr_text, "chunks": len(parcalar)})
         for parca in parcalar:
             yaz({"stdout": parca})
@@ -5530,15 +5331,9 @@ def main() -> int:
     )
     p.add_argument("--olay-n", type=int, default=8, help="[3] son N olay (vars. 8)")
     p.add_argument("--karar-n", type=int, default=4, help="[4] son N karar (vars. 4)")
-    p.add_argument(
-        "--topn", type=int, default=5, help="[1] fallback terim sayisi (vars. 5)"
-    )
-    p.add_argument(
-        "--aciklama-max", type=int, default=60, help="[1] aciklama max char (vars. 60)"
-    )
-    p.add_argument(
-        "--baslik-max", type=int, default=55, help="[3][4] baslik max char (vars. 55)"
-    )
+    p.add_argument("--topn", type=int, default=5, help="[1] fallback terim sayisi (vars. 5)")
+    p.add_argument("--aciklama-max", type=int, default=60, help="[1] aciklama max char (vars. 60)")
+    p.add_argument("--baslik-max", type=int, default=55, help="[3][4] baslik max char (vars. 55)")
     p.set_defaults(fn=cmd_panel)
 
     p = sub.add_parser("liste")
@@ -5581,9 +5376,7 @@ def main() -> int:
     p.add_argument("--status", default=None, help="yeni status (metadata)")
     p.add_argument("--tarih", default=None, help="yeni tarih (metadata)")
     p.add_argument("--guven", type=float, default=None, help="yeni guven (metadata)")
-    p.add_argument(
-        "--kaynak-tip", dest="kaynak_tip", default=None, help="yeni kaynak_tip"
-    )
+    p.add_argument("--kaynak-tip", dest="kaynak_tip", default=None, help="yeni kaynak_tip")
     p.add_argument("--kaynak-id", dest="kaynak_id", default=None, help="yeni kaynak_id")
     p.add_argument(
         "--kaynak-guvenilirlik",
@@ -5615,13 +5408,9 @@ def main() -> int:
     )
     p.set_defaults(fn=cmd_zaman)
 
-    p = sub.add_parser(
-        "olay-ekle", help="zaman çizelgesine olay ekle (ilgili kayıt ID'leriyle)"
-    )
+    p = sub.add_parser("olay-ekle", help="zaman çizelgesine olay ekle (ilgili kayıt ID'leriyle)")
     p.add_argument("--tarih", help="dakika hassasiyetli ISO; verilmezse şimdi")
-    p.add_argument(
-        "--baslik", required=True, help="durum değişikliği '→' işaretiyle yazılır"
-    )
+    p.add_argument("--baslik", required=True, help="durum değişikliği '→' işaretiyle yazılır")
     p.add_argument("--aciklama")
     p.add_argument(
         "--kayitlar",
@@ -5659,12 +5448,8 @@ def main() -> int:
         default="~/.local/share/opencode/opencode.db",
         help="opencode sqlite yolu (varsayilan ~/.local/share/opencode/opencode.db)",
     )
-    p.add_argument(
-        "--konu", default="hafiza-sistem", help="diyalog kayitlarinin konu/sinifi"
-    )
-    p.add_argument(
-        "--son", type=int, default=0, help="yalnizca son N kayit (0 = hepsi)"
-    )
+    p.add_argument("--konu", default="hafiza-sistem", help="diyalog kayitlarinin konu/sinifi")
+    p.add_argument("--son", type=int, default=0, help="yalnizca son N kayit (0 = hepsi)")
     p.add_argument(
         "--max-kar",
         type=int,
@@ -5696,9 +5481,7 @@ def main() -> int:
     )
     p.set_defaults(fn=cmd_projeler)
 
-    p = sub.add_parser(
-        "belgeler", help="belge envanteri: mutlak yollar + referans ID'leri"
-    )
+    p = sub.add_parser("belgeler", help="belge envanteri: mutlak yollar + referans ID'leri")
     p.add_argument("--proje")
     p.set_defaults(fn=cmd_belgeler)
 
@@ -5725,9 +5508,7 @@ def main() -> int:
     p = sub.add_parser("fihrist-rebuild", help="tüm indeksi sil + yeniden embed")
     p.set_defaults(fn=cmd_fihrist_rebuild)
 
-    p = sub.add_parser(
-        "fihrist-verify", help="kaplama + etiket + örnek re-embed denetimi"
-    )
+    p = sub.add_parser("fihrist-verify", help="kaplama + etiket + örnek re-embed denetimi")
     p.set_defaults(fn=cmd_fihrist_verify)
 
     p = sub.add_parser(
@@ -5772,9 +5553,7 @@ def main() -> int:
 
     p = sub.add_parser("temporal", help="K-RAG V2: zaman dilimi kesiti + geçerli uç")
     p.add_argument("hedef", help="konu adı veya kayıt id")
-    p.add_argument(
-        "--tarih", default=None, help="YYYY-MM-DD veya YYYY-MM-DDTHH:MM (yoksa 'şimdi')"
-    )
+    p.add_argument("--tarih", default=None, help="YYYY-MM-DD veya YYYY-MM-DDTHH:MM (yoksa 'şimdi')")
     p.set_defaults(fn=cmd_krag_temporal)
 
     p = sub.add_parser(
@@ -5782,9 +5561,7 @@ def main() -> int:
         help="FAZ 2: türetim DAG ata-zinciri (WITH RECURSIVE; derived_from/supersedes/corrects)",
     )
     p.add_argument("id", help="kayıt id (başlangıç düğümü)")
-    p.add_argument(
-        "--derinlik", type=int, default=10, help="maksimum derinlik (varsayılan 10)"
-    )
+    p.add_argument("--derinlik", type=int, default=10, help="maksimum derinlik (varsayılan 10)")
     p.add_argument(
         "--as-of",
         default=None,
@@ -5824,9 +5601,7 @@ def main() -> int:
     )
     p.add_argument("sorgu", help="sorgu metni")
     p.add_argument("--top-k", type=int, default=50, help="vektor top-K (varsayilan 50)")
-    p.add_argument(
-        "--hops", type=int, default=1, help="graf genisletme derinligi (varsayilan 1)"
-    )
+    p.add_argument("--hops", type=int, default=1, help="graf genisletme derinligi (varsayilan 1)")
     p.add_argument("--tarih", default="2026-01-01", help="temporal filtre (YYYY-MM-DD)")
     p.add_argument("--out-k", type=int, default=20, help="cikti limit (varsayilan 20)")
     p.set_defaults(fn=cmd_krag_atomic)
@@ -5855,9 +5630,7 @@ def main() -> int:
         default=10,
         help="oturum basina en fazla kume/grup (varsayilan 10)",
     )
-    p.add_argument(
-        "--no-llm", action="store_true", help="LLM'i atla (etiket-only fallback)"
-    )
+    p.add_argument("--no-llm", action="store_true", help="LLM'i atla (etiket-only fallback)")
     p.set_defaults(fn=cmd_konsolidasyon)
 
     p = sub.add_parser(
@@ -5876,9 +5649,7 @@ def main() -> int:
         help="7.2: Reasoning Agent — retrieval + LLM chain-of-thought + verification (6.6)",
     )
     p.add_argument("sorgu", help="sorgu (kompleks/kompozit)")
-    p.add_argument(
-        "--top", type=int, default=15, help="retrieval top-K (varsayilan 15)"
-    )
+    p.add_argument("--top", type=int, default=15, help="retrieval top-K (varsayilan 15)")
     p.set_defaults(fn=cmd_reasoning)
 
     p = sub.add_parser(
@@ -5896,9 +5667,7 @@ def main() -> int:
     p.add_argument("--yon", default="root-leaf", choices=["root-leaf", "leaf-root"])
     p.set_defaults(fn=cmd_krag_tree_traverse)
 
-    p = sub.add_parser(
-        "krag", help="K-RAG V2: router → ETS → S3 zinciri (sorgu kanalı)"
-    )
+    p = sub.add_parser("krag", help="K-RAG V2: router → ETS → S3 zinciri (sorgu kanalı)")
     p.add_argument("sorgu")
     p.add_argument("--no-llm", action="store_true", default=True)
     p.add_argument(

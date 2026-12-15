@@ -9,13 +9,14 @@ Kayit (global): opencode mcp add krag --global -- /home/gm/_python_venv/bin/pyth
 
 import asyncio
 import json
+import sys
 from typing import Optional
 
 from mcp.server import FastMCP
 
-KAGV3 = "/home/gm/_krag-v3/bellek.py"
-PY = "/home/gm/_python_313_venv/bin/python"
-CWD = "/home/gm/_krag-v3"
+# Worker = bu paketin CLI'si (pip install -e . varsayilir; `python -m krag.cli`).
+PY = sys.executable
+CLI_ARGS = ["-m", "krag.cli"]
 
 mcp = FastMCP(
     "krag",
@@ -53,12 +54,11 @@ async def _get_worker() -> asyncio.subprocess.Process:
     if _worker_proc is None or _worker_proc.returncode is not None:
         _worker_proc = await asyncio.create_subprocess_exec(
             PY,
-            KAGV3,
+            *CLI_ARGS,
             "worker",
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
-            cwd=CWD,
         )
     return _worker_proc
 
@@ -175,9 +175,7 @@ async def krag_sorgu(
 
 
 @mcp.tool()
-async def krag_atomic(
-    sorgu: str, top_k: int = 50, hops: int = 1, out_k: int = 20
-) -> str:
+async def krag_atomic(sorgu: str, top_k: int = 50, hops: int = 1, out_k: int = 20) -> str:
     """K-RAG V3 atomic SQL retrieval (6.7; tek SQL vektor+graf+temporal; ~22ms)."""
     a = [
         "krag-atomic",

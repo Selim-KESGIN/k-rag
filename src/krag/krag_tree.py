@@ -7,12 +7,12 @@ FAZ 3, madde 1.3. Omurga = siniflar tablosu (24 satır, oncelik sıralı).
 
 import sqlite3
 
-import krag_pg  # noqa: E402
-import krag_sabitler as ks  # noqa: E402
+from . import config  # noqa: E402
+from . import krag_pg  # noqa: E402
 
-# KRAG_DB env override (Adım 4, hukuk K kolu) — tek kaynak ks.db_yolu();
+# KRAG_DB env override (Adım 4, hukuk K kolu) — tek kaynak config.db_yolu();
 # varsayılan = proje bellek.db (mevcut 107 test bu varsayılanla koşar).
-DB_PATH = ks.db_yolu()
+DB_PATH = config.db_yolu()
 
 
 def _conn() -> sqlite3.Connection:
@@ -53,10 +53,7 @@ def root_to_leaf(konu: str) -> dict:
 
         # Bölgeler
         bolgeler = [
-            r["ad"]
-            for r in cur.execute(
-                "SELECT ad FROM bolgeler WHERE konu=?", (konu,)
-            ).fetchall()
+            r["ad"] for r in cur.execute("SELECT ad FROM bolgeler WHERE konu=?", (konu,)).fetchall()
         ]
 
         # Yönlendirme: en ilintli alt bölge (F12 kuralı) — üst düğüm ÖZET
@@ -83,8 +80,7 @@ def root_to_leaf(konu: str) -> dict:
                 ),
             )
             yonlendirme = (
-                f"→ {en_dolu} (F12: bu alt bölgeye in; canlı üyelik "
-                f"bellek.py fihrist/ETS ile)"
+                f"→ {en_dolu} (F12: bu alt bölgeye in; canlı üyelik " f"bellek.py fihrist/ETS ile)"
             )
 
         return {
@@ -151,9 +147,7 @@ def leaf_to_root(record_id: int) -> dict:
         cur = con.cursor()
 
         # Kayıt bilgisi
-        row = cur.execute(
-            "SELECT id, baslik, konu FROM bellek WHERE id=?", (record_id,)
-        ).fetchone()
+        row = cur.execute("SELECT id, baslik, konu FROM bellek WHERE id=?", (record_id,)).fetchone()
         if not row:
             return {"id": record_id, "hata": "kayıt yok"}
 

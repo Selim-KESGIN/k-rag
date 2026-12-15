@@ -10,12 +10,12 @@ Geçerli olmayan (historical/superseded) kayıt ASLA cevap kümesine girmez.
 import sqlite3
 from datetime import datetime
 
-import krag_pg  # noqa: E402
-import krag_sabitler as ks  # noqa: E402
+from . import config  # noqa: E402
+from . import krag_pg  # noqa: E402
 
-# KRAG_DB env override (Adım 4, hukuk K kolu) — tek kaynak ks.db_yolu();
+# KRAG_DB env override (Adım 4, hukuk K kolu) — tek kaynak config.db_yolu();
 # varsayılan = proje bellek.db (mevcut 107 test bu varsayılanla koşar).
-DB_PATH = ks.db_yolu()
+DB_PATH = config.db_yolu()
 
 
 def _conn():

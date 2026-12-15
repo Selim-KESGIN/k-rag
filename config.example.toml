@@ -1,0 +1,30 @@
+# k-rag yapılandırma örneği — config.toml olarak kopyala ve düzenle.
+# Arama sırası: $KRAG_CONFIG > ./config.toml > ~/.config/k-rag/config.toml
+# Her anahtarın karşılığı KRAG_* ortam değişkeni ile ezilebilir (config.py).
+
+[pg]
+host = "localhost"     # Unix soket dizini de verilebilir (örn. /var/run/postgresql)
+port = 5437
+db = "krag_v3"
+user = "krag"          # varsayılan: oturum açan kullanıcı
+
+[embed]
+model_path = "~/.cache/k-rag/models/bge-m3-turkish-legal-selimkeskin"
+model_id = "SelimKeskin/bge-m3-turkish-legal-selimkeskin"  # HF'ten indirme için
+fihrist_model_path = "~/.cache/k-rag/models/bge-m3-base"   # CLI fihrist alt-indeksi
+device = "auto"        # auto | cuda | cpu
+port = 8091
+
+[rerank]
+url = "http://127.0.0.1:8090"   # opsiyonel; kapalıysa otomatik atlanır
+
+[llm]
+base_url = "http://localhost:8080/v1"   # opsiyonel OpenAI-uyumlu sunucu (R6/reasoning)
+
+[retrieval]
+tau = 0.6546           # vektör eşik değeri (kalibrasyon: docs/)
+fihrist_tau = 0.71
+hub_threshold = 61     # graf hub filtresi (P90)
+
+[paths]
+data_dir = "~/.local/share/k-rag"   # loglar + kalibre artefaktları

@@ -1,4 +1,4 @@
-#!/home/gm/_python_312_venv/bin/python3
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """K-RAG V3: EMBED DAEMON (kalıcı selimkeskin model, HTTP).
 
@@ -29,20 +29,21 @@ Log      : stdout (ISO zaman damgalı; a04)
 from __future__ import annotations
 
 import json
-import os
 import sys
 import threading
 import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-MODEL_PATH = "/mnt/twinmos-data/ai_models/bge-m3-turkish-legal-selimkeskin"
+from . import config
+
+MODEL_PATH = config.EMBED_MODEL_PATH
 MODEL_TAG = "selimkeskin"
 DIM = 1024
 BATCH = 16
 MAX_METIN = 8000
 MAX_TEXT = 8192  # "texts" modunda güvenlik üst sınırı (model max_pos=8194 token)
-PORT = 8091
+PORT = config.daemon_port()
 
 
 def log(msg: str) -> None:
@@ -56,9 +57,16 @@ class _Embedder:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self.model = None
-        # 15 Ara: cihaz ortam değişkeniyle seçilebilir (KRAG_EMBED_DEVICE=cpu
-        # → fn/basalt GPU'dayken de vektör dolumu mümkün; varsayılan cuda).
-        self.device: str = os.environ.get("KRAG_EMBED_DEVICE", "cuda").lower()
+        # Cihaz config'ten (KRAG_EMBED_DEVICE / config.toml): cuda | cpu | auto
+        # (auto: CUDA gorunuyorsa cuda, degilse cpu — fn/GPU doluyken de calisir).
+        self.device: str = config.EMBED_DEVICE
+        if self.device == "auto":
+            try:
+                import torch
+
+                self.device = "cuda" if torch.cuda.is_available() else "cpu"
+            except Exception:
+                self.device = "cpu"
         self.load_ms: int = 0
         self.error: str | None = None
 
@@ -89,9 +97,7 @@ class _Embedder:
         with self._lock:
             for i in range(0, len(texts), BATCH):
                 parca = texts[i : i + BATCH]
-                v = self.model.encode(
-                    parca, normalize_embeddings=True, convert_to_numpy=True
-                )
+                v = self.model.encode(parca, normalize_embeddings=True, convert_to_numpy=True)
                 v = np.asarray(v, dtype="float32")
                 if v.shape[1] != DIM:
                     raise RuntimeError(f"boyut {v.shape[1]} != {DIM}")

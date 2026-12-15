@@ -17,8 +17,7 @@ import sys
 from pathlib import Path
 
 PROJ = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PROJ / "lib"))
-sys.path.insert(0, str(PROJ))  # bellek.py kok dizinde (lib/ degil)
+sys.path.insert(0, str(PROJ / "src"))
 
 PASS: list[str] = []
 FAIL: list[str] = []
@@ -37,18 +36,17 @@ for m in AGIR:
     sys.modules[m] = None  # type: ignore[assignment]  # 'import m' → ImportError
 
 try:
-    import krag_ets  # noqa: F401
-    import krag_fihrist  # noqa: F401
-    import krag_graph  # noqa: F401
-    import krag_pg  # noqa: F401
-    import krag_router  # noqa: F401
-    import krag_temporal  # noqa: F401
-    import krag_yazma  # noqa: F401
-
-    import bellek  # noqa: F401
+    import krag.cli  # noqa: F401
+    from krag import krag_ets  # noqa: F401
+    from krag import krag_fihrist  # noqa: F401
+    from krag import krag_graph  # noqa: F401
+    from krag import krag_pg  # noqa: F401
+    from krag import krag_router  # noqa: F401
+    from krag import krag_temporal  # noqa: F401
+    from krag import krag_yazma  # noqa: F401
 
     denetle(
-        "bellek + 8 lib modülü torch/transformers/numpy OLMADAN import edilebilir",
+        "krag.cli + 8 modül torch/transformers/numpy OLMADAN import edilebilir",
         True,
     )
 except Exception as e:  # noqa: BLE001 — test: hata FAIL, crash değil
@@ -59,10 +57,11 @@ BOOT = PROJ / "tmp" / "_lazy_boot.py"
 BOOT.parent.mkdir(exist_ok=True)
 BOOT.write_text(
     "import runpy, sys\n"
+    f"sys.path.insert(0, {str(PROJ / 'src')!r})\n"
     f"for _m in {AGIR!r}:\n"
     "    sys.modules[_m] = None\n"
-    f"sys.argv = ['bellek.py', *sys.argv[1:]]\n"
-    f"runpy.run_path({str(PROJ / 'bellek.py')!r}, run_name='__main__')\n",
+    f"sys.argv = ['krag', *sys.argv[1:]]\n"
+    "runpy.run_module('krag.cli', run_name='__main__')\n",
     encoding="utf-8",
 )
 r = subprocess.run(

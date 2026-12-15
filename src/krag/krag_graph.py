@@ -15,13 +15,15 @@ import math
 import sqlite3
 from collections import defaultdict
 
-import krag_pg  # noqa: E402
-import krag_sabitler as ks  # noqa: E402
+from . import config  # noqa: E402
+from . import krag_pg  # noqa: E402
 
-# KRAG_DB env override (Adım 4, hukuk K kolu) — tek kaynak ks.db_yolu();
+# KRAG_DB env override (Adım 4, hukuk K kolu) — tek kaynak config.db_yolu();
 # varsayılan = proje bellek.db (mevcut 107 test bu varsayılanla koşar).
-DB_PATH = ks.db_yolu()
-DEFAULT_HUB_THRESHOLD = 61  # 15 Ara A/B: P90 derece (1637 entity; P50=7 P90=61 P95=88 P99=197). Eski 20 = P68.2 (2159-kayit donemi, M137 bayatlama)
+DB_PATH = config.db_yolu()
+DEFAULT_HUB_THRESHOLD = (
+    config.HUB_THRESHOLD
+)  # config.toml [retrieval].hub_threshold (vars. 61 = P90 olcumu; bkz. docs/)
 HUB_KOMSU_LIMIT = 50  # hub entity için en yeni N komşu (patlama koruması)
 
 
@@ -233,9 +235,7 @@ def ppr_rank(
     return dict(sirali[:top_n])
 
 
-def graph_query(
-    seed_id: int, hop: int = 1, hub_threshold: int = DEFAULT_HUB_THRESHOLD
-) -> dict:
+def graph_query(seed_id: int, hop: int = 1, hub_threshold: int = DEFAULT_HUB_THRESHOLD) -> dict:
     """CLI/API giriş noktası: graph sorgusu.
 
     Döndürür: {
@@ -263,9 +263,7 @@ def graph_query(
                         for k, ents in alt["komşular"].items():
                             if k != seed_id and k not in mevcut_komşular:
                                 yeni_komşular[k] = ents
-                                yeni_agirliklar[k] = alt.get("agirliklar", {}).get(
-                                    k, 1.0
-                                )
+                                yeni_agirliklar[k] = alt.get("agirliklar", {}).get(k, 1.0)
                 for k, ents in yeni_komşular.items():
                     sonuc["komşular"][k] = ents
                     sonuc.setdefault("agirliklar", {})[k] = yeni_agirliklar[k]

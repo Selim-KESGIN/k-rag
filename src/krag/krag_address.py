@@ -32,9 +32,8 @@ import sys
 from pathlib import Path
 
 _PROJ = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_PROJ / "lib"))
 
-import krag_pg  # noqa: E402
+from . import krag_pg  # noqa: E402
 
 # --- Merdiven puanları (dondurulmuş; değişim = spec güncellemesi) ----------
 PUAN_ADRES = 1.0  # L0: 'HMK m.6/1' / 'hmk 6' / 'm.90'
@@ -179,9 +178,7 @@ class _Bellek:
     (28 Eyl: token patternleri ASCII → arama normalize metinde yapılır)."""
 
     def __init__(self, con: sqlite3.Connection):
-        rows = con.execute(
-            "SELECT id, baslik, metin FROM bellek WHERE status='active'"
-        ).fetchall()
+        rows = con.execute("SELECT id, baslik, metin FROM bellek WHERE status='active'").fetchall()
         self.kayitlar: list[dict] = [
             {
                 "id": r["id"],
@@ -213,9 +210,7 @@ def _tok_pat(t: str) -> re.Pattern:
     # Token BİREBİR (normalize edilmiş) — metin/başlık da normalize edilerek
     # araması yapılır (L3 birlesik_metin = normalize(metin) + ' ' +
     # normalize(baslik)). Böylece ASCII pattern ASCII metinde çalışır.
-    return re.compile(
-        rf"(?<![0-9a-z_]){re.escape(t)}[a-z_]{{0,3}}(?![0-9a-z_])", re.IGNORECASE
-    )
+    return re.compile(rf"(?<![0-9a-z_]){re.escape(t)}[a-z_]{{0,3}}(?![0-9a-z_])", re.IGNORECASE)
 
 
 def _kanun_kisaltmasi(kavram: str) -> str | None:
@@ -265,9 +260,7 @@ def coz(kavram: str, bellek: _Bellek, con: sqlite3.Connection) -> dict[int, floa
             ).fetchall()
         for r in rows:
             if fikra is not None:
-                metin = next(
-                    (k["metin"] for k in bellek.kayitlar if k["id"] == r["id"]), ""
-                )
+                metin = next((k["metin"] for k in bellek.kayitlar if k["id"] == r["id"]), "")
                 if not re.search(rf"\({re.escape(fikra)}\)", metin):
                     continue
             ekle(r["id"], PUAN_ADRES, 1.0)
@@ -383,10 +376,7 @@ def main() -> int:
     if a.json:
         print(
             json.dumps(
-                [
-                    {"id": rid, "skor": e["skor"], "kanalers": e["kanalers"]}
-                    for rid, e in sirali
-                ],
+                [{"id": rid, "skor": e["skor"], "kanalers": e["kanalers"]} for rid, e in sirali],
                 ensure_ascii=False,
                 indent=1,
             )
@@ -395,9 +385,7 @@ def main() -> int:
 
     for rid, e in sirali[:20]:
         cross = " [cross]" if e["cross_doğrulama"] else ""
-        print(
-            f"  {rid}  skor={e['skor']:.3f}  kavramlar={','.join(e['kanalers'])[:50]}{cross}"
-        )
+        print(f"  {rid}  skor={e['skor']:.3f}  kavramlar={','.join(e['kanalers'])[:50]}{cross}")
     return 0
 
 

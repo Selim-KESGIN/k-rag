@@ -19,9 +19,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-MATRIS_PATH = (
-    Path(__file__).resolve().parent.parent / "artefakt" / "granul_matrisi.json"
-)
+MATRIS_PATH = Path(__file__).resolve().parent.parent / "artefakt" / "granul_matrisi.json"
 
 # Tek kaynak: krag_ets.s3_temsil (id=1409 satır formatının dondurulmuş üreticisi).
 TIP_KODU = {
@@ -45,9 +43,7 @@ def fihrist_s3(con: sqlite3.Connection) -> str:
     Regresyon çapası: tmp/fihrist_s3_mevcut.txt (23 Eyl token ölçümü kaynağı).
     """
     grup: dict[str, list[tuple[int, str, str]]] = {}
-    for rid, tip, konu, bas in con.execute(
-        "SELECT id, tip, konu, baslik FROM bellek ORDER BY id"
-    ):
+    for rid, tip, konu, bas in con.execute("SELECT id, tip, konu, baslik FROM bellek ORDER BY id"):
         grup.setdefault(konu, []).append((rid, tip, bas or ""))
     out: list[str] = []
     for konu in sorted(grup, key=lambda k: -len(grup[k])):
@@ -68,9 +64,7 @@ def granul_matrisi(path: Path = MATRIS_PATH) -> dict:
     return d
 
 
-def granul_siralama(
-    matris: dict, tip: str, cozulen_tip: str | None = None
-) -> list[str]:
+def granul_siralama(matris: dict, tip: str, cozulen_tip: str | None = None) -> list[str]:
     """Tip → granül öncelik sıralaması (matristen; hardcode yok).
 
     R6 = LLM'in çözdüğü tipin satırı (cozulen_tip zorunlu). R4 = ['fihrist'].
@@ -79,16 +73,12 @@ def granul_siralama(
     mat = matris["matris"]
     if tip == "R6":
         if not cozulen_tip or cozulen_tip not in mat:
-            raise ValueError(
-                f"granul_siralama: R6 için geçersiz cozulen_tip={cozulen_tip!r}"
-            )
+            raise ValueError(f"granul_siralama: R6 için geçersiz cozulen_tip={cozulen_tip!r}")
         satir = mat[cozulen_tip]
     else:
         satir = mat[tip]
     if satir == "resolved":
-        raise ValueError(
-            f"granul_siralama: '{tip}' satırı 'resolved' — cozulen_tip gerekli"
-        )
+        raise ValueError(f"granul_siralama: '{tip}' satırı 'resolved' — cozulen_tip gerekli")
     return list(satir)
 
 
@@ -140,26 +130,20 @@ def bolge_uyeligi(con: sqlite3.Connection, bolge_ad: str) -> list[int]:
     """
     birimler = [
         r["entite_ad"]
-        for r in con.execute(
-            "SELECT entite_ad FROM bolge_birimi WHERE bolge_ad=?", (bolge_ad,)
-        )
+        for r in con.execute("SELECT entite_ad FROM bolge_birimi WHERE bolge_ad=?", (bolge_ad,))
     ]
     if birimler:
         kumeler = [
             set(
                 r["bellek_id"]
-                for r in con.execute(
-                    "SELECT DISTINCT bellek_id FROM entiteler WHERE ad=?", (b,)
-                )
+                for r in con.execute("SELECT DISTINCT bellek_id FROM entiteler WHERE ad=?", (b,))
             )
             for b in birimler
         ]
         return sorted(set.union(*kumeler)) if kumeler else []
 
     # Entity kriteri yok → bölge tanımını çek
-    bolge = con.execute(
-        "SELECT konu, tanim FROM bolgeler WHERE ad=?", (bolge_ad,)
-    ).fetchone()
+    bolge = con.execute("SELECT konu, tanim FROM bolgeler WHERE ad=?", (bolge_ad,)).fetchone()
     if not bolge or not bolge["konu"]:
         return []
     konu = bolge["konu"]
@@ -167,10 +151,7 @@ def bolge_uyeligi(con: sqlite3.Connection, bolge_ad: str) -> list[int]:
     # Tekil bölge ("-tam" sonu): konu tümü
     if bolge_ad.endswith("-tam"):
         return [
-            r["id"]
-            for r in con.execute(
-                "SELECT id FROM bellek WHERE konu=? ORDER BY id", (konu,)
-            )
+            r["id"] for r in con.execute("SELECT id FROM bellek WHERE konu=? ORDER BY id", (konu,))
         ]
 
     # Kalan bölge ("-kalan" sonu): konu eksi diğer bölgelerin üyeleri
@@ -182,9 +163,7 @@ def bolge_uyeligi(con: sqlite3.Connection, bolge_ad: str) -> list[int]:
             digerler.update(bolge_uyeligi(con, diger["ad"]))
         return [
             r["id"]
-            for r in con.execute(
-                "SELECT id FROM bellek WHERE konu=? ORDER BY id", (konu,)
-            )
+            for r in con.execute("SELECT id FROM bellek WHERE konu=? ORDER BY id", (konu,))
             if r["id"] not in digerler
         ]
 
@@ -194,8 +173,7 @@ def bolge_uyeligi(con: sqlite3.Connection, bolge_ad: str) -> list[int]:
         return [
             r["id"]
             for r in con.execute(
-                "SELECT id FROM bellek WHERE konu=? AND COALESCE(etiket,'')=? "
-                "ORDER BY id",
+                "SELECT id FROM bellek WHERE konu=? AND COALESCE(etiket,'')=? " "ORDER BY id",
                 (konu, etiket),
             )
         ]
@@ -212,12 +190,8 @@ def bolge_sinirli_havuz(con: sqlite3.Connection, konu: str) -> dict[int, float]:
     Dönüş: {id: skor} (skor = 1 - sıra/bölge-boyu, bölge içi sıralama 4.3b'de
     meta_vec cosine ile yapılır; deterministik aşamada id sırası).
     """
-    bolgeler = [
-        r["ad"] for r in con.execute("SELECT ad FROM bolgeler WHERE konu=?", (konu,))
-    ]
-    konu_kumesi = {
-        r["id"] for r in con.execute("SELECT id FROM bellek WHERE konu=?", (konu,))
-    }
+    bolgeler = [r["ad"] for r in con.execute("SELECT ad FROM bolgeler WHERE konu=?", (konu,))]
+    konu_kumesi = {r["id"] for r in con.execute("SELECT id FROM bellek WHERE konu=?", (konu,))}
     if bolgeler:
         # 4.3 T1: arama uzayı = bölgelerin birleşimi KESİ konu — bölge dışı
         # (ve cross-topik) adaylar havuza GİRMEZ (F13: cross-atıflar travers
