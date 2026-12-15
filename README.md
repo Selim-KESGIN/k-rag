@@ -105,7 +105,6 @@ pluggable-dimension support lands (see ROADMAP).
 
 - [INSTALL.md](INSTALL.md) — full setup (docker, pip, model, MCP)
 - [docs/FEATURES.md](docs/FEATURES.md) — full feature spec with audit status
-- [AUTHORS_NOTE.md](AUTHORS_NOTE.md) — why k-rag exists (the road from PagedKV to temporal memory)
 - [USAGE.md](USAGE.md) — every CLI command + MCP configuration
 - [CONTRIBUTING.md](CONTRIBUTING.md) — dev environment, lint chain, PR flow
 - [ROADMAP.md](ROADMAP.md) — open work, good-first-issues
