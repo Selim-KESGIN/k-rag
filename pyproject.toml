@@ -38,9 +38,9 @@ krag = "krag.cli:main"
 krag-embed-daemon = "krag.krag_embed_daemon:main"
 
 [project.urls]
-Homepage = "https://github.com/SelimKeskin/k-rag"
-Documentation = "https://github.com/SelimKeskin/k-rag/blob/main/README.md"
-Issues = "https://github.com/SelimKeskin/k-rag/issues"
+Homepage = "https://github.com/Selim-KESGIN/k-rag"
+Documentation = "https://github.com/Selim-KESGIN/k-rag/blob/main/README.md"
+Issues = "https://github.com/Selim-KESGIN/k-rag/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]

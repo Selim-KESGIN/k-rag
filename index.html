@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>k-rag — gives AI a sense of time</title>
+<meta name="description" content="k-rag: bitemporal agent memory on a single PostgreSQL. Hybrid retrieval (BM25 + vector + graph + temporal) with an MCP server.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,500;9..144,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #14181f;
+    --ink-soft: #232a35;
+    --paper: #e9edf2;
+    --paper-dim: #cdd4de;
+    --brass: #b08d43;
+    --brass-bright: #d9b257;
+    --patina: #3d6b5e;
+    --muted: #6b7686;
+    --serif: "Fraunces", Georgia, serif;
+    --sans: "IBM Plex Sans", system-ui, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--ink);
+    color: var(--paper);
+    font-family: var(--sans);
+    font-size: 17px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  section { padding: 88px 0; border-top: 1px solid var(--ink-soft); }
+  section:first-of-type { border-top: none; }
+
+  h1, h2 { font-family: var(--serif); font-weight: 500; letter-spacing: -0.01em; }
+  h1 { font-size: clamp(2.4rem, 5.4vw, 4.1rem); line-height: 1.12; max-width: 21ch; }
+  h2 { font-size: clamp(1.5rem, 2.6vw, 2rem); margin-bottom: 28px; }
+  h2 em { font-style: normal; color: var(--brass-bright); }
+  p { max-width: 68ch; }
+  a { color: var(--brass-bright); text-decoration: none; border-bottom: 1px solid rgba(217,178,87,.35); }
+  a:hover { border-bottom-color: var(--brass-bright); }
+
+  /* ---------- hero ---------- */
+  .hero { padding: 96px 0 64px; }
+  .hero .sub {
+    font-family: var(--serif); font-weight: 300;
+    font-size: clamp(1.05rem, 1.7vw, 1.3rem);
+    color: var(--paper-dim); margin: 22px 0 40px; max-width: 58ch;
+  }
+  .cta-row { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 56px; }
+  .cta {
+    display: inline-block; padding: 12px 22px; font-family: var(--sans);
+    font-weight: 600; font-size: .95rem; border-radius: 3px;
+    border: 1px solid var(--brass); color: var(--ink);
+    background: var(--brass-bright); transition: background .15s;
+  }
+  .cta:hover { background: #e5c46e; }
+  .cta.ghost { background: transparent; color: var(--brass-bright); }
+  .cta.ghost:hover { background: rgba(217,178,87,.1); }
+
+  /* ---------- as-of scrubber (the one loud thing) ---------- */
+  .scrub {
+    border: 1px solid var(--ink-soft); border-radius: 4px;
+    background: #10141a; padding: 28px 24px 20px;
+  }
+  .scrub .caption {
+    font-family: var(--mono); font-size: .74rem; color: var(--muted);
+    display: flex; justify-content: space-between; margin-bottom: 18px;
+  }
+  .track { position: relative; height: 168px; cursor: ew-resize; outline: none; }
+  .track:focus-visible { outline: 2px solid var(--brass-bright); outline-offset: 4px; }
+  .layer {
+    position: absolute; left: 0; right: 0; height: 15px;
+    border-radius: 2px; opacity: .28;
+    transition: opacity .18s;
+  }
+  .layer.on { opacity: .95; }
+  .layer .lbl {
+    position: absolute; left: 0; top: -17px;
+    font-family: var(--mono); font-size: .68rem; white-space: nowrap;
+    color: var(--paper-dim);
+  }
+  .layer.on .lbl { color: var(--brass-bright); }
+  .needle {
+    position: absolute; top: -8px; bottom: -22px; width: 2px;
+    background: var(--brass-bright);
+  }
+  .needle::before {
+    content: ""; position: absolute; top: -6px; left: -5px;
+    border-left: 6px solid transparent; border-right: 6px solid transparent;
+    border-top: 8px solid var(--brass-bright);
+  }
+  .axis {
+    display: flex; justify-content: space-between;
+    font-family: var(--mono); font-size: .72rem; color: var(--muted);
+    margin-top: 10px;
+  }
+  .readout {
+    margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--ink-soft);
+    font-family: var(--mono); font-size: .84rem; color: var(--paper-dim);
+    min-height: 3.2em;
+  }
+  .readout b { color: var(--brass-bright); font-weight: 500; }
+
+  /* ---------- prose sections ---------- */
+  .two-col { display: grid; grid-template-columns: 1.25fr .75fr; gap: 56px; }
+  .prose p { margin-bottom: 18px; color: var(--paper-dim); }
+  .prose p strong { color: var(--paper); font-weight: 600; }
+  aside .note {
+    font-family: var(--serif); font-weight: 300; font-size: 1.15rem;
+    color: var(--paper); border-left: 2px solid var(--brass);
+    padding-left: 20px; margin-bottom: 22px;
+  }
+  aside .note-src { font-family: var(--mono); font-size: .72rem; color: var(--muted); }
+
+  /* ---------- channels diagram ---------- */
+  .channels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--ink-soft); border: 1px solid var(--ink-soft); }
+  .channel { background: var(--ink); padding: 20px 18px; }
+  .channel h3 { font-family: var(--mono); font-weight: 500; font-size: .8rem; color: var(--brass-bright); margin-bottom: 8px; }
+  .channel p { font-size: .86rem; color: var(--paper-dim); max-width: none; }
+  .fuse {
+    margin-top: 26px; padding: 18px 20px; border: 1px solid var(--brass);
+    border-radius: 3px; font-family: var(--mono); font-size: .85rem;
+    color: var(--paper-dim);
+  }
+  .fuse b { color: var(--brass-bright); }
+
+  /* ---------- features ---------- */
+  dl.features { display: grid; grid-template-columns: 220px 1fr; gap: 0 32px; }
+  dl.features dt {
+    font-family: var(--mono); font-size: .82rem; color: var(--brass-bright);
+    padding: 14px 0; border-top: 1px solid var(--ink-soft);
+  }
+  dl.features dd {
+    padding: 14px 0; border-top: 1px solid var(--ink-soft);
+    color: var(--paper-dim); font-size: .95rem;
+  }
+  dl.features dd b { color: var(--paper); font-weight: 500; }
+
+  /* ---------- evidence table ---------- */
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+  th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--ink-soft); vertical-align: top; }
+  th { font-family: var(--mono); font-size: .74rem; color: var(--muted); font-weight: 500; }
+  td:first-child { color: var(--paper); width: 34%; }
+  td:last-child { color: var(--paper-dim); }
+
+  /* ---------- terminal ---------- */
+  pre.terminal {
+    background: #0d1117; border: 1px solid var(--ink-soft); border-radius: 4px;
+    padding: 22px 24px; font-family: var(--mono); font-size: .86rem;
+    line-height: 1.9; overflow-x: auto; color: var(--paper-dim);
+  }
+  pre.terminal .p { color: var(--brass-bright); }
+  pre.terminal .c { color: var(--muted); }
+
+  footer {
+    border-top: 1px solid var(--ink-soft); padding: 40px 0 56px;
+    font-size: .85rem; color: var(--muted);
+    display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap;
+  }
+  footer a { color: var(--paper-dim); }
+
+  @media (max-width: 800px) {
+    .two-col { grid-template-columns: 1fr; gap: 32px; }
+    .channels { grid-template-columns: 1fr; }
+    dl.features { grid-template-columns: 1fr; }
+    dl.features dt { border-top: none; padding-top: 22px; }
+    dl.features dd { border-top: none; padding-top: 0; }
+    section { padding: 64px 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<main>
+
+  <section class="hero">
+    <h1>Memory is not storage.<br>It is a sense of time.</h1>
+    <p class="sub">k-rag gives AI a sense of time — memory that knows what was
+    true when, how beliefs changed, and what the present grew from. Bitemporal
+    agent memory on a single PostgreSQL, with hybrid retrieval and an MCP server.</p>
+    <div class="cta-row">
+      <a class="cta" href="#install">Install in 5 minutes</a>
+      <a class="cta ghost" href="https://github.com/Selim-KESGIN/k-rag">View on GitHub</a>
+    </div>
+
+    <div class="scrub">
+      <div class="caption"><span>as-of scrubber — demo data (the synthetic “Atlas” project)</span><span id="scrub-hint">drag the brass needle</span></div>
+      <div class="track" id="track" tabindex="0" role="slider"
+           aria-label="as-of date" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+        <div class="needle" id="needle"></div>
+      </div>
+      <div class="axis"><span>2026-01</span><span>2026-02</span><span>2026-03</span><span>2026-05</span><span>2026-07</span></div>
+      <div class="readout" id="readout"></div>
+    </div>
+  </section>
+
+  <section>
+    <div class="two-col">
+      <div class="prose">
+        <h2>Why <em>temporal awareness</em>, not more memory</h2>
+        <p>An agent that works for months <strong>accumulates a past</strong>.
+        Decisions get superseded. Thresholds get recalibrated. Yesterday’s truth
+        becomes today’s contradiction. Embeddings-only recall flattens all of
+        that into one undifferentiated “now”, and the agent starts arguing with
+        its own history.</p>
+        <p>k-rag treats the past as first-class: every record carries
+        <strong>valid-time and transaction-time</strong>, superseded decisions
+        stay auditable, contradictions are flagged instead of overwritten, and
+        forgetting (decay, consolidation) is an explicit policy — not data loss.</p>
+        <p>The result is an agent that can answer <strong>“what did we believe on
+        2026-09-17, and why did it change?”</strong> — not just “what is
+        relevant right now”.</p>
+      </div>
+      <aside>
+        <p class="note">“The present is a layer written over the past — and the
+        query language should know that.”</p>
+        <p class="note-src">the design premise of k-rag</p>
+      </aside>
+    </div>
+  </section>
+
+  <section>
+    <h2>Six channels, <em>one</em> answer set</h2>
+    <div class="channels">
+      <div class="channel"><h3>lexical</h3><p>Turkish-aware PostgreSQL full-text / BM25. Exact terms, error messages, code identifiers.</p></div>
+      <div class="channel"><h3>vector</h3><p>HNSW via pgvector. Paraphrase and intent match, threshold-gated (τ).</p></div>
+      <div class="channel"><h3>graph</h3><p>Entity edges with 1-hop and chain expansion — “what is connected to this decision?”</p></div>
+      <div class="channel"><h3>temporal</h3><p>Recency-ranked slices over valid-time; <code>--as-of</code> for any point in history.</p></div>
+      <div class="channel"><h3>tree</h3><p>Deterministic topic spine — the shape of what the memory contains.</p></div>
+      <div class="channel"><h3>fihrist</h3><p>Compact semantic index of the whole store, sized for an agent’s context window.</p></div>
+    </div>
+    <p class="fuse">A deterministic router picks the channels per query and fuses them into one set. <b>No LLM and no GPU are required for core memory operations</b> — an OpenAI-compatible server is an optional add-on (R6 fallback, consolidation summaries, reasoning).</p>
+  </section>
+
+  <section>
+    <h2>What’s inside</h2>
+    <dl class="features">
+      <dt>bitemporal store</dt><dd><b>valid_from / valid_to + recorded_at</b> on every record; point-in-time queries, supersession chains, soft expiry.</dd>
+      <dt>single PostgreSQL</dt><dd>One <code>docker compose up</code> is the whole stack — vectors, full-text, graph edges and audit trail are tables.</dd>
+      <dt>contradiction-aware</dt><dd>Conflicting records are detected and labeled, never silently overwritten.</dd>
+      <dt>consolidation</dt><dd>Stale-record sweeps and duplicate merging; deterministic core, optional LLM merge.</dd>
+      <dt>MCP server</dt><dd>Drop-in memory for Claude Desktop, Cursor or any MCP client; tools mirror the CLI 1:1.</dd>
+      <dt>43-command CLI</dt><dd>Turkish domain verbs (<code>ekle</code>, <code>ara</code>, <code>zaman-durum</code>) as the public API — documented in USAGE.md.</dd>
+      <dt>audited codebase</dt><dd>151-item internal audit spreadsheet; behavior claims ship with a test or a measured artifact.</dd>
+    </dl>
+  </section>
+
+  <section>
+    <h2>Evidence, not promises</h2>
+    <table>
+      <tr><th>Claim</th><th>Evidence</th></tr>
+      <tr><td>Tests green on a fresh install</td><td>57 unit assertions + CLI smoke, 2 lazy-import checks — verified on a clean clone with the synthetic demo seed (Python 3.11–3.14).</td></tr>
+      <tr><td>Internal gold set</td><td>Owner’s 60-query matrix: vector-channel recall 5/10 after the 2026-12-15 re-curation (was 3/10 with stale labels). Remaining misses are retrieval-side and documented.</td></tr>
+      <tr><td>Thresholds are measured</td><td>τ = 0.6546 (re-calibrated 2026-12-15, drift +0.0044); hub threshold 61 = measured P90 entity degree.</td></tr>
+      <tr><td>Benchmarks</td><td>LongMemEval not yet run — the stack is tuned for Turkish; an English benchmark needs a swappable embedder first. Honest status in ROADMAP.md.</td></tr>
+    </table>
+  </section>
+
+  <section id="install">
+    <h2>Install in 5 minutes</h2>
+<pre class="terminal"><span class="c"># 1 — database (PostgreSQL + pgvector)</span>
+git clone https://github.com/Selim-KESGIN/k-rag && cd k-rag
+docker compose up -d
+
+<span class="c"># 2 — package + config</span>
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[mcp]"
+cp config.example.toml config.toml
+
+<span class="c"># 3 — synthetic demo data, then query it</span>
+python demo/seed.py --reset
+<span class="p">krag</span> ara "Atlas motoru kararı"
+<span class="p">krag</span> zaman-durum atlas-projesi --as-of 2026-02-21</pre>
+    <p style="margin-top:22px">Vector mode is optional: start the embedding daemon
+    (<code>python -m krag.krag_embed_daemon</code>, CPU works) and vectors fill on
+    write. Full guide: <a href="https://github.com/Selim-KESGIN/k-rag/blob/main/INSTALL.md">INSTALL.md</a>.</p>
+  </section>
+
+</main>
+<footer>
+  <span>k-rag — code under Apache-2.0 · embedding model CC BY-NC 4.0 (see model card)</span>
+  <span><a href="https://github.com/Selim-KESGIN/k-rag">GitHub</a> · <a href="https://pypi.org/project/k-rag/">PyPI</a> · <a href="https://huggingface.co/SelimKeskin/bge-m3-turkish-legal-selimkeskin">Model</a></span>
+</footer>
+
+<script>
+(function () {
+  // Demo strata: the synthetic Atlas records, valid-time spans (months since 2026-01-01)
+  var SPAN = 182; // Jan 1 -> Jul 2 2026
+  var D = function (m, d) { return new Date(2026, m - 1, d) - new Date(2026, 0, 1); };
+  var RECORDS = [
+    { t: "motor v1 — SQLite storage", from: D(1, 1), to: D(2, 10), c: "#3d6b5e" },
+    { t: "motor v2 — PostgreSQL migration", from: D(2, 10), to: null, c: "#3d6b5e" },
+    { t: "cache CLOSED (VRAM cost)", from: D(2, 20), to: D(2, 25), c: "#8a5a44" },
+    { t: "cache → RAFTA", from: D(2, 25), to: null, c: "#8a5a44" },
+    { t: "benchmark: Top-5 82%", from: D(2, 26), to: null, c: "#4a5568" },
+    { t: "v3 hybrid search CLOSED", from: D(3, 20), to: null, c: "#3d6b5e" },
+    { t: "open source ⇄ closed (contradiction)", from: D(3, 5), to: D(3, 12), c: "#b08d43" },
+    { t: "v4 time-travel GA", from: D(5, 2), to: null, c: "#3d6b5e" },
+    { t: "v4.1 stable — present", from: D(7, 1), to: null, c: "#d9b257" }
+  ];
+  var track = document.getElementById("track");
+  var needle = document.getElementById("needle");
+  var readout = document.getElementById("readout");
+  var layers = [];
+
+  RECORDS.forEach(function (r, i) {
+    var el = document.createElement("div");
+    el.className = "layer";
+    el.style.background = r.c;
+    el.style.top = (i * 18 + 14) + "px";
+    el.style.left = (r.from / SPAN * 100) + "%";
+    el.style.width = (((r.to === null ? SPAN : r.to) - r.from) / SPAN * 100) + "%";
+    var lbl = document.createElement("span");
+    lbl.className = "lbl";
+    lbl.style.left = "0";
+    lbl.textContent = r.t;
+    el.appendChild(lbl);
+    track.appendChild(el);
+    layers.push({ el: el, r: r });
+  });
+  track.style.height = (RECORDS.length * 18 + 22) + "px";
+
+  function fmt(ms) {
+    var d = new Date(2026, 0, 1 + Math.round(ms / 864e5));
+    return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  }
+
+  function setPos(pct) {
+    pct = Math.max(0, Math.min(100, pct));
+    needle.style.left = pct + "%";
+    track.setAttribute("aria-valuenow", Math.round(pct));
+    var t = pct / 100 * SPAN;
+    var on = layers.filter(function (L) { return L.r.from <= t && (L.r.to === null || L.r.to > t); });
+    layers.forEach(function (L) { L.el.classList.toggle("on", on.indexOf(L) !== -1); });
+    readout.innerHTML = "as-of <b>" + fmt(t) + "</b> — " + on.length +
+      " records active: " + (on.map(function (L) { return L.r.t; }).join(" · ") || "none yet");
+  }
+
+  // one orchestrated sweep on load, then hand control to the visitor
+  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var pos = 100, raf = null, sweeping = !reduce;
+  if (sweeping) {
+    var t0 = null;
+    var step = function (ts) {
+      if (t0 === null) t0 = ts;
+      var k = Math.min(1, (ts - t0) / 1600);
+      pos = k * 100;
+      setPos(pos);
+      if (k < 1) raf = requestAnimationFrame(step); else sweeping = false;
+    };
+    setPos(0);
+    raf = requestAnimationFrame(step);
+  } else { setPos(100); }
+
+  function fromEvent(e) {
+    var rect = track.getBoundingClientRect();
+    var x = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+    return x / rect.width * 100;
+  }
+  function grab(e) {
+    if (sweeping && raf) { cancelAnimationFrame(raf); sweeping = false; }
+    pos = fromEvent(e); setPos(pos);
+    var move = function (ev) { pos = fromEvent(ev); setPos(pos); };
+    var drop = function () {
+      document.removeEventListener("mousemove", move);
+      document.removeEventListener("mouseup", drop);
+      document.removeEventListener("touchmove", move);
+      document.removeEventListener("touchend", drop);
+    };
+    document.addEventListener("mousemove", move);
+    document.addEventListener("mouseup", drop);
+    document.addEventListener("touchmove", move, { passive: true });
+    document.addEventListener("touchend", drop);
+    e.preventDefault();
+  }
+  track.addEventListener("mousedown", grab);
+  track.addEventListener("touchstart", grab, { passive: false });
+  track.addEventListener("keydown", function (e) {
+    if (e.key === "ArrowLeft") { pos -= 4; setPos(pos); e.preventDefault(); }
+    if (e.key === "ArrowRight") { pos += 4; setPos(pos); e.preventDefault(); }
+  });
+})();
+</script>
+</body>
+</html>

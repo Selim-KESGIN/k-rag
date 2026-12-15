@@ -10,7 +10,7 @@ passes its acceptance gate.
 |---|---|
 | Code license | Apache-2.0 |
 | PyPI name | `k-rag` (checked: `krag` was taken by an unrelated Korean evaluation package) |
-| GitHub repo | `SelimKeskin/k-rag` (name free) |
+| GitHub repo | `Selim-KESGIN/k-rag` (doğrulandı: boş) |
 | Embedding model | HF `gated` will be **opened** at publication so anyone can download it anonymously |
 | Model license | CC BY-NC 4.0 + commercial contact (model card; separate from code) |
 | Training recipe | not published (results only) |

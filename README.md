@@ -1,11 +1,17 @@
 # k-rag
 
-**Bitemporal agent memory on a single PostgreSQL — hybrid retrieval (BM25 + vector + graph + temporal) with an MCP server.**
+**k-rag gives AI a sense of time — memory that knows what was true when, how beliefs changed, and what the present grew from.**
 
-k-rag gives an AI agent a durable, auditable memory: every record is valid-time and
-transaction-time aware (`--as-of` queries), linked into an entity graph, and reachable
-through six retrieval channels fused into one answer set. Everything lives in one
-PostgreSQL database — no external vector DB, no graph engine, no Redis.
+Bitemporal agent memory on a single PostgreSQL: hybrid retrieval (BM25 + vector +
+graph + temporal) with an MCP server. Every record is valid-time and
+transaction-time aware (`--as-of` queries), linked into an entity graph, and
+reachable through six retrieval channels fused into one answer set. Everything
+lives in one PostgreSQL database — no external vector DB, no graph engine, no
+Redis.
+
+Memory tools store facts. An agent that works for months *accumulates a past* —
+decisions get superseded, thresholds get recalibrated, contradictions appear.
+k-rag treats that past as first-class: queryable, auditable, and time-aware.
 
 ```
  ┌─────────────────────────────── k-rag ────────────────────────────────┐
@@ -27,7 +33,8 @@ PostgreSQL database — no external vector DB, no graph engine, no Redis.
 
 Agent memory tools usually pick one lane: embeddings-only recall (loses time
 semantics), or a knowledge graph (loses lexical precision), or "append to a file"
-(loses everything at scale). k-rag's position:
+(loses everything at scale). k-rag's position — **temporal awareness is the
+feature; storage is the substrate**:
 
 - **Bitemporal by default** — "what did we believe on 2026-09-17?" is a first-class
   query (`zaman-durum`, `--as-of`), not a post-hoc filter. Superseded decisions stay
@@ -54,7 +61,7 @@ semantics), or a knowledge graph (loses lexical precision), or "append to a file
 ## Quickstart (5 minutes)
 
 ```bash
-git clone https://github.com/SelimKeskin/k-rag && cd k-rag
+git clone https://github.com/Selim-KESGIN/k-rag && cd k-rag
 docker compose up -d                     # PostgreSQL 17 + pgvector on :5437
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[mcp]"                  # package + MCP extras
