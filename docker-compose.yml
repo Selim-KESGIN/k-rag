@@ -1,7 +1,6 @@
 services:
   db:
     image: pgvector/pgvector:pg17
-    container_name: k-rag-db
     environment:
       POSTGRES_DB: krag_v3
       POSTGRES_USER: krag

@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_DB: krag_v3
+          POSTGRES_USER: krag
+          POSTGRES_PASSWORD: ***
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U krag -d krag_v3"
+          --health-interval 3s --health-timeout 3s --health-retries 20
+
+    env:
+      KRAG_PG_HOST: localhost
+      KRAG_PG_PORT: "5432"
+      KRAG_PG_DB: krag_v3
+      KRAG_PG_USER: krag
+      KRAG_PG_PASSWORD: ***
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install package
+        run: pip install -e ".[mcp,dev]"
+
+      - name: Load schema + demo seed
+        run: |
+          psql postgresql://krag:krag@localhost:5432/krag_v3 -f schema.sql
+          python demo/seed.py --reset
+
+      - name: Lint
+        run: |
+          isort --check-only src tests
+          ruff check src tests
+          black --check src tests
+          mypy src
+
+      - name: Tests
+        run: |
+          python tests/birim_test.py
+          python tests/lazy_import_test.py

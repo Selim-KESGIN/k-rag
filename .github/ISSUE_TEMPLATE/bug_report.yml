@@ -1,0 +1,32 @@
+name: Bug report
+description: Report a problem with k-rag
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      placeholder: A clear description of the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction
+      placeholder: |
+        krag ekle ...
+        krag ara "..."
+        (exact commands matter)
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: Environment + diagnostics
+      value: |
+        - OS:
+        - Python:
+        - `krag istatistik` output:
+        - `krag krag "<query>"` output (for retrieval issues):
+    validations:
+      required: true
