@@ -104,6 +104,7 @@ pluggable-dimension support lands (see ROADMAP).
 ## Documentation
 
 - [INSTALL.md](INSTALL.md) — full setup (docker, pip, model, MCP)
+- [docs/FEATURES.md](docs/FEATURES.md) — full feature spec with audit status
 - [USAGE.md](USAGE.md) — every CLI command + MCP configuration
 - [CONTRIBUTING.md](CONTRIBUTING.md) — dev environment, lint chain, PR flow
 - [ROADMAP.md](ROADMAP.md) — open work, good-first-issues
