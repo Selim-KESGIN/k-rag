@@ -1,5 +1,10 @@
 # k-rag
 
+[![CI](https://github.com/Selim-KESGIN/k-rag/actions/workflows/ci.yml/badge.svg)](https://github.com/Selim-KESGIN/k-rag/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/krag-memory)](https://pypi.org/project/krag-memory/)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.11%2B-blue)](https://pypi.org/project/krag-memory/)
+
 **k-rag gives AI a sense of time — memory that knows what was true when, how beliefs changed, and what the present grew from.**
 
 Bitemporal agent memory on a single PostgreSQL: hybrid retrieval (BM25 + vector +
