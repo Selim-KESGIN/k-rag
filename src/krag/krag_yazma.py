@@ -28,13 +28,13 @@ Toplu rebuild YASAK (plan); yalnız FAZ kapanışında + kullanıcı onayıyla.
 Kullanım:
     # Yeni kayda incremental güncelleme uygula (varsayılan: deterministik,
     # 8080'e sıfır istek; LLM entity tamamlama için --llm):
-    /home/gm/_python_venv/bin/python lib/krag_yazma.py <kayit_id> [--llm] [--json]
+    python -m krag.krag_yazma <kayit_id> [--llm] [--json]
 
     # Önerilen kenarları ONAYLA ve yaz (Kural 13: onay = kullanıcı kararı):
-    /home/gm/_python_venv/bin/python lib/krag_yazma.py <kayit_id> --onay
+    python -m krag.krag_yazma <kayit_id> --onay
 
     # Centroid penceresi: 8080 embed UP + bekleyen kayıtları tamamla:
-    /home/gm/_python_venv/bin/python lib/krag_yazma.py --centroid-bekleyen
+    python -m krag.krag_yazma --centroid-bekleyen
 """
 
 import hashlib

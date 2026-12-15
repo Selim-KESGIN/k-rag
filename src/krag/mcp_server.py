@@ -4,7 +4,7 @@ krag_v3 CLI komutlarini MCP araclari olarak sarmalar (stdio; OpenCode local MCP)
 Her arac = test edilmis krag_v3 komutu (subprocess; mevcut kod yeniden kullanilir).
 Model, araclari + input semasini MCP tools/list uzerinden gorur.
 
-Kayit (global): opencode mcp add krag --global -- /home/gm/_python_venv/bin/python /home/gm/_krag-v3/mcp_server.py
+Kayit (global): kayit ornegi: INSTALL.md -> MCP server bolumu
 """
 
 import asyncio

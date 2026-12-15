@@ -3,7 +3,7 @@
 Kod davranışını girdi/çıktıyla test eder (artefakt denetimi değil).
 E-01/E-07/E-10 bulguları için regresyon çapaları içerir.
 
-Çalıştırma: /home/gm/_python_venv/bin/python tests/birim_test.py
+Çalıştırma: python tests/birim_test.py
 """
 
 import re
@@ -44,6 +44,7 @@ def _demo_id(parola: str) -> int:
     ).fetchone()
     assert row is not None, f"demo kayit bulunamadi: {parola!r}"
     return int(row[0])
+
 
 ID_RAF = _demo_id("önbellek kararı güncellendi")
 ID_KAP = _demo_id("önbellek kararı (20 Şub)")
@@ -133,7 +134,9 @@ kume = [k["id"] for k in sonuc["kume"]]
 denetle("T6: durum sorusu → küme non-empty (PG)", len(kume) >= 1)
 denetle("T6: celiskii denetimi çalıştı (alan mevcut)", "celiskiler" in sonuc)
 
-sonuc = ets.ets_sorgu("Atlas motoru neden RAFTA'ya alındı ve önceki durum neydi?", kanal="bm25", top=50)
+sonuc = ets.ets_sorgu(
+    "Atlas motoru neden RAFTA'ya alındı ve önceki durum neydi?", kanal="bm25", top=50
+)
 kume = [k["id"] for k in sonuc["kume"]]
 denetle("T1: çok-parçalı → küme non-empty (PG)", len(kume) >= 1)
 

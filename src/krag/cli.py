@@ -2146,7 +2146,7 @@ def cmd_zaman(a) -> int:
 
 
 # --- PROJE VE BELGE ENVANTERI (07 Eki; plan v2 — karar zinciri id=1904..1907) --
-# TEK KAYNAK: /home/gm/_k-rag_v2/docs/proje_ve_belge_envanteri_plani.md
+# TEK KAYNAK: legacy envanter plan dokümanı (V2 repo)
 # Sekil degisikligi YOK (SEÇENEK A, id=1905/1907); tohum veri = FAZ 0 olcumu
 # (data_faz0/) — elle yazim yok. Turetilmis alanlar goruntuleme aninda bellekten
 # yeniden olculur (§9 otomasyon ilkesi, id=1906).
@@ -2554,7 +2554,7 @@ def cmd_fihrist_verify(a) -> int:
     return 0 if (ok_schema and ok_all) else 1
 
 
-# --- TREE (T-RAG; kanonik plan: /home/gm/_scripts/TREE_RAG_t-grag_master_plan.txt) ---
+# --- TREE (T-RAG; kanonik plan: T-RAG master plan (legacy repo)) ---
 # FAZ 1a (omurga): varliklar+kenarlar her zaman bellek tablosundan yeniden
 # türetilebilir (tree-build idempotent: DROP+rebuild; bellek ASLA değişmez).
 # FAZ 2 (sorgu katmani): parser + tree-search + --tree merge (D3-A: flag kapaliyken
@@ -4658,9 +4658,7 @@ def cmd_kb_route(a) -> int:
             "komut": "bellek.py krag / krag-atomic / reasoning",
         }
         con.close()
-        con = psycopg2.connect(
-            config.pg_dsn("hukuk")
-        )
+        con = psycopg2.connect(config.pg_dsn("hukuk"))
         cur = con.cursor()
         cur.execute("SELECT count(*) FROM normative_units")
         kb_envanteri["hukuk"] = {
@@ -4669,9 +4667,7 @@ def cmd_kb_route(a) -> int:
             "komut": "krag_hukuk.py (g01)",
         }
         con.close()
-        con = psycopg2.connect(
-            config.pg_dsn("bellek")
-        )
+        con = psycopg2.connect(config.pg_dsn("bellek"))
         cur = con.cursor()
         cur.execute("SELECT count(*) FROM bellek")
         kb_envanteri["V2 (bellek)"] = {

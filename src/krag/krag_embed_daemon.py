@@ -5,7 +5,7 @@
 Model bir kez yüklenir; her /embed çağrısı ~37 ms (warm) — 10-19.5 sn (cold)
 yerine. Rerank daemon'undan (:8090) bağımsız; port 8091.
 
-Reçete /home/gm/_k-rag_v2/tmp/vektor_gpu_dolum.py ile BİREBİR (tutarlılık):
+Reçete legacy V2 vektor_gpu_dolum.py ile BİREBİR (tutarlılık):
   - Model   : bge-m3-turkish-legal-selimkeskin (CUDA float16)
   - Pooling : SentenceTransformer (CLS) + normalize_embeddings=True (L2)
   - Boyut   : 1024
@@ -22,7 +22,7 @@ Fail-safe: model yüklenemezse /health.loaded=false + ok=false; /embed
 model yokken 503 döner. encode hatası 500. Müşteri (bellek.py) health'e
 bakıp kapalıysa in-process yola döner.
 
-Kullanım : /home/gm/_python_312_venv/bin/python krag_embed_daemon.py
+Kullanım : python -m krag.krag_embed_daemon
 Log      : stdout (ISO zaman damgalı; a04)
 """
 

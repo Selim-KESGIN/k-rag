@@ -9,7 +9,7 @@ ağır bağımlılıkları 'yok' yapar ve iki yolu doğrular:
   1) Modül importları: bellek + 7 lib modülü bloke ortamda import edilebilmeli
   2) CLI yolu: 'bellek.py ara' (deterministik BM25) bloke ortamda exit 0 olmalı
 
-Çalıştırma: PYTHONPATH=lib /home/gm/_python_venv/bin/python tests/lazy_import_test.py
+Çalıştırma: PYTHONPATH=src python tests/lazy_import_test.py
 """
 
 import subprocess

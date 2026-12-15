@@ -12,7 +12,7 @@ Kabul testleri:
       → DB'den tam metin çeker (iki aşamalı yol kanıtı).
 
 Kullanım:
-    /home/gm/_python_venv/bin/python lib/krag_sorgu.py "soru" [--no-llm] [--json]
+    python -m krag.krag_sorgu "soru" [--no-llm] [--json]
 
   --no-llm: LLM çağrısı YAPILMAZ; zincirin ilk üç katmanı (router → ETS → S3
             enjeksiyonu) deterministik olarak ölçülür ve JSON artefakt yazılır.
