@@ -65,6 +65,7 @@ git clone https://github.com/Selim-KESGIN/k-rag && cd k-rag
 docker compose up -d                     # PostgreSQL 17 + pgvector on :5437
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[mcp]"                  # package + MCP extras
+# (PyPI'dan kurulum: pip install krag-memory[mcp] — paket adı krag-memory, proje adı k-rag)
 cp config.example.toml config.toml       # defaults match docker-compose
 python demo/seed.py --reset              # 24 synthetic demo records
 krag ara "Atlas motoru kararı"           # deterministic BM25 search

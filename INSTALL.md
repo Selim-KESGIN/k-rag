@@ -51,6 +51,8 @@ psql -d krag_v3 -f schema.sql     # creates pgvector extension, tables, triggers
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[mcp]"           # add ".[dev]" for lint/type tools
+# From PyPI instead of a clone: pip install krag-memory[mcp]
+# (PyPI package name is krag-memory; the project is k-rag)
 ```
 
 ## 3. Configuration
