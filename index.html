@@ -167,6 +167,15 @@
     font-size: .85rem; color: var(--muted);
     display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap;
   }
+  .author .author-body { max-width: 62ch; }
+  .author .author-body p { margin-bottom: 18px; color: var(--paper-dim); }
+  .author .author-body p b { color: var(--paper); font-weight: 600; }
+  .author .quote {
+    font-family: var(--serif); font-weight: 300; font-style: italic;
+    font-size: 1.12rem; color: var(--paper);
+    border-left: 2px solid var(--brass); padding-left: 20px; margin-bottom: 26px;
+  }
+  .author .sig { font-family: var(--serif); color: var(--paper); }
   footer a { color: var(--paper-dim); }
 
   @media (max-width: 800px) {
@@ -264,6 +273,18 @@
       <tr><td>Thresholds are measured</td><td>τ = 0.6546 (re-calibrated 2026-12-15, drift +0.0044); hub threshold 61 = measured P90 entity degree.</td></tr>
       <tr><td>Benchmarks</td><td>LongMemEval not yet run — the stack is tuned for Turkish; an English benchmark needs a swappable embedder first. Honest status in ROADMAP.md.</td></tr>
     </table>
+  </section>
+
+  <section class="author">
+    <h2>An author's note — <em>why this exists</em></h2>
+    <div class="author-body">
+      <p class="quote">"yapay zeka ile çalışırken geçmiş demek session geçmişi demek değildir. session gürültü ile doludur. projelerde çalışılır. olay günlükleri olur, kararlar alınır, tespitler, timeline…"</p>
+      <p>I did not build k-rag to store more. I built it to give AI what it has never had: <b>a past.</b></p>
+      <p>Before k-rag, there was PagedKV — huge context kept on disk, injected into the model, instant learning without training. It worked mechanically. The model <em>knew</em> everything on disk. And it failed in the only way that matters: the information had no relationships. A thousand facts without context between them are not memory; they are inventory. Reasoning happens <em>between</em> the facts, not inside their storage.</p>
+      <p>That failure taught me everything. Memory is not storage — <b>memory is structure across time.</b> So k-rag is bitemporal by default: "what was true on 2026-09-17?" and "what did the system know that day?" are different questions, and both deserve real answers. Contradictions are kept, not overwritten, because sometimes the contradiction is the most valuable record in the database. And nothing ships without a run, a number, or a failure that forced it — the day an agent couldn't answer "which phase are we in?" after a compaction was the day the event timeline was born.</p>
+      <p>k-rag is where my projects converge: KV-cache experiments, external memory, legal knowledge graphs, Turkish-native search, even the embedding models trained for this purpose. One problem, many attempts: <b>how does a machine that learns nothing between conversations become a colleague that remembers?</b></p>
+      <p class="sig">— Selim Keskin, December 2026 · <a href="AUTHORS_NOTE.md">full note</a></p>
+    </div>
   </section>
 
   <section id="install">
