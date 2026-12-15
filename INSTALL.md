@@ -23,7 +23,7 @@ listed here so nothing is a surprise:
 | Python (extra `mcp`) | `mcp` | ≥ 1.0 | MCP server |
 | Python (extra `dev`) | `ruff`, `black`, `isort`, `mypy` | latest | lint/type chain for contributors |
 | Container | `pgvector/pgvector:pg17` | pg17 | PostgreSQL 17 + pgvector (HNSW) |
-| Model | `SelimKeskin/bge-m3-turkish-legal` | 1024-dim | downloaded from Hugging Face on first daemon start (~1.2 GB); public, no login required |
+| Model | `SelimKeskin/bge-m3-turkish-legal` | 1024-dim | downloaded from Hugging Face on first daemon start (~2.2 GB, measured); public, no login required |
 
 Optional services (auto-skipped when absent — fail-safe): embedding daemon
 (:8091), reranker (:8090), OpenAI-compatible LLM server (`[llm] base_url`).
