@@ -34,6 +34,7 @@ import threading
 import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
 
 from . import config
 
@@ -56,7 +57,7 @@ class _Embedder:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self.model = None
+        self.model: Any = None  # SentenceTransformer (gecikmeli yuklenir)
         # Cihaz config'ten (KRAG_EMBED_DEVICE / config.toml): cuda | cpu | auto
         # (auto: CUDA gorunuyorsa cuda, degilse cpu — fn/GPU doluyken de calisir).
         self.device: str = config.EMBED_DEVICE

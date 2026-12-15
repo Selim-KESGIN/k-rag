@@ -1,0 +1,3 @@
+[console_scripts]
+krag = krag.cli:main
+krag-embed-daemon = krag.krag_embed_daemon:main

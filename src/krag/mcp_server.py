@@ -12,7 +12,11 @@ import json
 import sys
 from typing import Optional
 
-from mcp.server import FastMCP
+try:  # mcp >= 1.x FastMCP'yi mcp.server'dan yeniden ihraç eder; bazı
+    # surumler yalniz mcp.server.fastmcp alt modülünde — ikisi de kabul
+    from mcp.server import FastMCP  # type: ignore[attr-defined]
+except ImportError:  # pragma: no cover
+    from mcp.server.fastmcp import FastMCP
 
 # Worker = bu paketin CLI'si (pip install -e . varsayilir; `python -m krag.cli`).
 PY = sys.executable
