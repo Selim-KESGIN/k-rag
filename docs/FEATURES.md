@@ -10,19 +10,19 @@ engine (the separate legal-QA pipeline, the owner's agent tooling, docs
 hygiene, legacy environment) are tracked in the audit but excluded from the
 counts below.
 
-**Distribution (2026-12-16, K-RAG engine scope, 138 items):** 75 implemented ·
+**Distribution (2026-12-16, K-RAG engine scope, 139 items):** 79 implemented ·
 12 decisions · 6 awaiting parallel work · 23 open · 22 not implemented.
 
-**Evidence levels of the 75 implemented items:**
+**Evidence levels of the 79 implemented items:**
 
 | Level | Meaning | Count |
 |---|---|---|
-| ★★ KABUL | passed a measured quality/performance criterion | 8 |
-| ★ FONK | output compared against known expected data | 22 |
+| ★★ KABUL | passed a measured quality/performance criterion | 10 |
+| ★ FONK | output compared against known expected data | 24 |
 | ✅ KOS | ran in a real environment, produced output | 40 |
 | 🟡 ENT | integrated in the main flow, run verification pending | 5 |
 
-Honest reading: only 8 of the 75 implemented features have passed a measured
+Honest reading: only 10 of the 79 implemented features have passed a measured
 acceptance criterion; 40 are "ran with observed output" without comparison
 against expected values. Closing that verification gap is the top roadmap
 priority. Source-only items (present in code, never run — level `KOD`) are
@@ -64,6 +64,7 @@ Each item is classified at the **highest level it can prove only**
 | M106 | `reasoning` add-on (LLM chain-of-thought verification; optional) | 🟡 |
 | M133 | Standard benchmark adaptation (LongMemEval) | 🔜 |
 | M137 | Graph hub threshold — measured P90 entity degree (61); absolute thresholds age with DB growth → percentile-relative planned | ✅ ★★ / 🔜 |
+| M142 | Confidence-gated set admission — explicit abstention with reason codes, bootstrap-calibrated threshold | ✅ ★★ |
 
 ## Write path
 
@@ -141,16 +142,23 @@ Each item is classified at the **highest level it can prove only**
 Retrieval acceptance is reported as **two independent gates**:
 
 - **Gate A — positive retrieval** (does it find information that exists):
-  Hit@K, Recall@K, MRR, nDCG. Status: partially measured — 5/10 on a small
-  internal set (10 queries; too small for a published claim).
+  Hit@K, Recall@K, MRR, nDCG. Status: acceptance contract **v1.0 frozen**
+  (coverage ≥ 40%, end-to-end Hit@3 ≥ 35%, conditional Hit@1 ≥ 80%,
+  end-to-end MRR ≥ 0.35). The current 19-query holdout has been used for
+  error analysis and is treated as **diagnostic**; the final GO decision
+  belongs to the new M134 holdout.
 - **Gate B — negative retrieval / abstention** (does it refrain when nothing
   supports an answer): false-acceptance rate, coverage-risk curve (what
   fraction of queries are answered at each confidence level, and the error
-  rate among answered). Status: `NOT_REVALIDATED`.
+  rate among answered). Status: `GEÇTİ_GÖZLENEN` — observed false-acceptance
+  2.5% (1/40 holdout) meets the predefined 5% point-estimate ceiling;
+  `CI_UPPER_BOUND_PASS` is pending (Wilson 95% upper bound 12.9% > 5% at
+  current sample size).
 
 Threshold calibration and the final acceptance test must not reuse the same
-queries — a separate holdout set is kept. The gold-set expansion (100–200
-queries, M134) explicitly tags three NO_MATCH subtypes: out-of-corpus,
+queries — a separate holdout set is kept. The gold-set expansion (M134:
+~500 family-grouped queries; holdout ≥50 positive, ≥150 negative including
+≥60 hard negatives) explicitly tags three NO_MATCH subtypes: out-of-corpus,
 semantically close but unsupported (**hard negatives** — the main source of
 real false matches), and temporally unsupported.
 
@@ -161,6 +169,34 @@ the confidence intervals of the reported metrics, not by a fixed query count.
 Independent reproducibility is defined by **pre-declared metric tolerances
 and preservation of expected sources**, not exact equality of raw rankings
 (GPU/ANN ordering is not deterministic).
+
+### Confidence-gated retrieval and explicit abstention
+
+KRAG V3 now includes a final cluster-score admission gate that enables
+**explicit abstention** when the retrieved result set does not meet the
+configured confidence threshold.
+
+The mechanism allows the system to abstain instead of presenting an
+insufficiently supported result. Intentional abstention, an empty retrieval
+pool, and technical exceptions are recorded as distinct outcomes.
+
+In the initial evaluation, one false acceptance was observed among 40
+negative holdout queries, corresponding to a 2.5% observed false-acceptance
+rate. This meets the predefined 5% point-estimate threshold. However, the
+current sample does not establish with 95% confidence that the true
+false-acceptance rate is below 5%.
+
+On the positive holdout set, coverage was 42.1%, end-to-end Hit@3 was 36.8%,
+conditional Hit@1 was 87.5%, and end-to-end MRR was 0.368.
+
+Error analysis showed that, among 11 abstentions in the positive holdout
+set, six had relevant records retrieved but were rejected by the final
+cluster-score threshold, while five relevant records were not retrieved. One
+additional query received an incorrect answer.
+
+These results demonstrate why retrieval quality and abstention behavior must
+be evaluated separately. Positive retrieval acceptance and statistical
+confidence validation remain ongoing.
 
 
 ## Explicitly not in this repository
