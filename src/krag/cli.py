@@ -571,9 +571,13 @@ def cmd_harita(a) -> int:
 
 
 def _panel_satir_kes(bas: str, max_n: int) -> str:
-    """Panel satirini kelime sinirinda kes (D1: kelime ortasinda kesme)."""
+    """Panel satirini kelime sinirinda kes (D1: kelime ortasinda kesme).
+
+    max_n <= 0 → kesme YOK (16 Ara kullanıcı: "bunlar truncated" — panelde
+    de tam başlık; kesik başlık bir hatırlama aracında bilgi kaybıdır).
+    """
     bas = re.sub(r"\s+", " ", bas).strip()
-    if len(bas) <= max_n:
+    if max_n <= 0 or len(bas) <= max_n:
         return bas
     return bas[:max_n].rsplit(" ", 1)[0].rstrip(",;|") + "…"
 
@@ -624,15 +628,15 @@ def cmd_panel(a) -> int:
     agent-facing icerik en once (MCP clip sirasinda kesilmez):
       [1] SON OLAYLAR (id + bagli kayit ID'leri)
       [2] SON KARARLAR (id + baslik)
-      [3] SON KAYITLAR (son 8 kayit; id|tarih|tip|konu|baslik|ozet)
+      [3] SON KAYITLAR (son 8 kayit, diyalog DIŞI; id|tarih|tip|konu|baslik|ozet)
       [4] TALİMATLAR/KURALLAR (active tip='kural'; baslik + metin 160 karecte)
       [5] ZAMAN/DURUM (guncel kararlar + acik sorular)
       [6] SINIFLAR (konu anlatimlari; aciklama; soğuk konu ilk 12)
-      [7] SON NG KAPSAM (konu kapsami sayilari; ilk 30 konu gosterilir)
+      [7] SON NG KAPSAM (çapa=belleğin son kaydı; ilk 30 konu gosterilir)
       [8] DONMUŞ DEGERLER (A2: kanonik JSON artefakt + krag_ets sabiti)
       [9] FOKUS (son 24h aktif konular)
       [10] STALE/KALİTE (stale % + kopya oran + recall)
-    Amac: modelin arama yapmadan sinyal almasi (~3-4k tok; sinirli; uzun ID listesi yok).
+    Amac: modelin arama yapmadan sinyal almasi (~5k tok ölçülmüş 16 Ara; sinirli; uzun ID listesi yok).
     Her compaction'da otomatik uretilmek icin tasarlandi (AGENTS.md kural 8). Embedder GEREKMEZ — saf SQL.
     """
     con = conn()
@@ -668,18 +672,20 @@ def cmd_panel(a) -> int:
     parcalar.append("\n".join(sat))
 
     # [3] SON KAYITLAR (kullanici talimati, 3 Kasim 2026): son ecilen kayitlar
-    # buyukluksuz (id|tarih|tip|konu|baslik|metin ozetu, 120 karecte).
-    sat = ["[3] SON KAYITLAR (id|tarih|tip|konu|baslik|ozet)"]
+    # tam baslikla (id|tarih|tip|konu|baslik|metin ozetu, 120 karecte).
+    # 16 Ara: tip='diyalog' DIŞI (gürültü — fihrist-gun kuralının paneldeki
+    # karşılığı; diyalogların tam listesi: liste hafiza-sistem).
+    sat = ["[3] SON KAYITLAR (id|tarih|tip|konu|baslik|ozet — diyalog dışı)"]
     for kid, tarih, tip, konu, baslik, metin in c.execute(
         "SELECT id, tarih, tip, konu, baslik, metin FROM bellek WHERE "
         + GECERLI_KAYIT
-        + " ORDER BY id DESC LIMIT 8"
+        + " AND tip <> 'diyalog' ORDER BY id DESC LIMIT 8"
     ).fetchall():
         oz = re.sub(r"\s+", " ", (metin or "")).strip()
         if len(oz) > 120:
             oz = oz[:120].rsplit(" ", 1)[0] + "…"
         sat.append(
-            f"- {kid} ({tarih[:10]}) [{tip}] {konu}: {_panel_satir_kes(baslik or '', 70)} — {oz}"
+            f"- {kid} ({tarih[:10]}) [{tip}] {konu}: {_panel_satir_kes(baslik or '', a.baslik_max)} — {oz}"
         )
     parcalar.append("\n".join(sat))
 
@@ -733,17 +739,15 @@ def cmd_panel(a) -> int:
         if n >= a.esik:
             ac = (aciklama.get(konu) or "").strip()
             if not ac or ac.startswith("(otomatik"):
-                basliklar = [
-                    b
-                    for (b,) in c.execute(
-                        "SELECT baslik FROM bellek WHERE konu = ?", (konu,)
-                    ).fetchall()
-                ]
-                ac = " ".join(_harita_terimleri(basliklar, a.topn)) or "?"
-            ac = re.sub(r"\s+", " ", ac)
-            if len(ac) > a.aciklama_max:
-                ac = ac[: a.aciklama_max].rsplit(" ", 1)[0].rstrip(",;|") + "…"
-            sat.append(f"- {konu} ({n}) — {ac}")
+                # 16 Ara kullanıcı eleştirisi: başlıktan türetilen anahtar
+                # kelime çorbası ("pass kumru loss pilot adim") rota işlevi
+                # görmüyor — gerçek açıklama yoksa isim+sayı yeterli.
+                sat.append(f"- {konu} ({n})")
+            else:
+                ac = re.sub(r"\s+", " ", ac)
+                if len(ac) > a.aciklama_max:
+                    ac = ac[: a.aciklama_max].rsplit(" ", 1)[0].rstrip(",;|") + "…"
+                sat.append(f"- {konu} ({n}) — {ac}")
         else:
             soguk.append(f"{konu}({n})")
     if soguk:
@@ -751,17 +755,28 @@ def cmd_panel(a) -> int:
         sat.append(f"+{len(soguk)} soğuk konu (ilk {min(len(soguk), 12)}): " + goster)
     parcalar.append("\n".join(sat))
 
-    # [7] SON 9G KAPSAM (kullanici talimati, 3 Kasim 2026): panel kaba ID listesi
+    # [7] SON NG KAPSAM (kullanici talimati, 3 Kasim 2026): panel kaba ID listesi
     # tasimaz; kerimde konuya gore kapsam ozeti (konu sayisi). ID listesi
-    # talep uzerine: bellek.py liste <konu>; pencer disi: K-RAG V2 (arsiv).
+    # talep uzerine: liste <konu>; pencer disi: K-RAG V2 (arsiv).
+    # 16 Ara kullanıcı kuralı: pencere ÇAPASI = belleğin son kayıt tarihi
+    # (takvim 'now' DEĞİL — bilgisayar bir hafta açılmasa bile son çalışma
+    # dönemi görünür; fihrist-gun ile aynı mantık). Eski 'OR valid_to IS
+    # NULL' dalı kalıcı kayıtların TAMAMINI pencereye sızdırıyordu ("SON 9G"
+    # = 8379 kayıt tuhaflığı) — kaldırıldı.
+    son_t = c.execute("SELECT max(tarih) FROM bellek").fetchone()[0]
+    bas_t = ""
+    if son_t:
+        bas_t = (datetime.fromisoformat(str(son_t)[:10]) - timedelta(days=a.odak_gun)).strftime(
+            "%Y-%m-%d"
+        )
     sat = [
-        f"[7] SON {a.odak_gun}G KAPSAM (konu kapsami — ID listesi: liste <konu>; pencer disi: K-RAG V2)"
+        f"[7] SON {a.odak_gun}G KAPSAM (çapa=belleğin son kaydı; ID listesi: "
+        "liste <konu>; pencer disi: K-RAG V2)"
     ]
     fih = c.execute(
         "SELECT konu, COUNT(*) n FROM bellek "
-        "WHERE (tarih >= date('now', ?) AND " + GECERLI_KAYIT + ") OR valid_to IS NULL"
-        " GROUP BY konu ORDER BY n DESC",
-        (f"-{a.odak_gun} days",),
+        "WHERE substr(tarih,1,10) >= ? AND " + GECERLI_KAYIT + " GROUP BY konu ORDER BY n DESC",
+        (bas_t,),
     ).fetchall()
     if fih:
         toplam = sum(n for _, n in fih)
@@ -5190,6 +5205,64 @@ def cmd_krag_fihrist_tam(a) -> int:
     return 0
 
 
+def cmd_fihrist_gun(a) -> int:
+    """Son N gün index'i (16 Ara, kullanıcı kuralı): pencere = [max(tarih)−N gün, max(tarih)].
+
+    ÇAPA = belleğin SON KAYDININ tarihi, bugünün tarihi DEĞİL: bilgisayar bir
+    hafta açılmasa bile pencere son çalışma dönemine kayar; işler hafızada
+    kalır. Satır biçimi = 'id tipkod TAM başlık' (16 Ara: 50 karakter kesimi
+    kullanıcı tarafından reddedildi — "bunlar truncated"); konu başlığı
+    '# konu (n)'. Yalnız aktif ve başlıklı kayıtlar. stdout saf indeks metni;
+    istatistik stderr'de.
+
+    VARSAYILAN DIŞI: tip='diyalog' (16 Ara ölçümü: son 15 günün 1194/1347
+    satırı "diyalog: Tarih..." yakalaması — iş hatırlamaya katkısı yok,
+    token'ların ~%89'u gürültü). --diyalog ile geri açılır.
+    """
+    kf = _v2_import("krag_fihrist")
+    kod = {**kf.TIP_KODU, "diyalog": "Y", "kural": "U"}
+    con = conn()
+    c = con.cursor()
+    son = c.execute("SELECT max(tarih) FROM bellek").fetchone()[0]
+    if not son:
+        print("FİHRİST-GÜN: boş bellek", file=sys.stderr)
+        return 0
+    son_t = datetime.fromisoformat(str(son)[:10])
+    bas_t = (son_t - timedelta(days=a.gun)).strftime("%Y-%m-%d")
+
+    sql = (
+        "SELECT id, tip, konu, baslik FROM bellek "
+        "WHERE status='active' AND baslik <> '' AND substr(tarih,1,10) >= ?"
+    )
+    if not a.diyalog:
+        sql += " AND tip <> 'diyalog'"
+    grup: dict[str, list[tuple[int, str, str]]] = {}
+    for rid, tip, konu, baslik in c.execute(sql + " ORDER BY id", (bas_t,)).fetchall():
+        grup.setdefault(konu or "?", []).append((rid, tip, baslik or ""))
+
+    satirlar: list[str] = []
+    n_kayit = 0
+    for konu in sorted(grup, key=lambda k: -len(grup[konu])):
+        satirlar.append(f"# {konu} ({len(grup[konu])})")
+        for rid, tip, baslik in grup[konu]:
+            satirlar.append(f"{rid} {kod.get(tip, '?')} {baslik}")
+            n_kayit += 1
+
+    metin = "\n".join(satirlar)
+    print(metin)
+    # Ölçü oran 16 Ara (TAM başlık, fn Flash-Next tokenizer): 184 kayıt +
+    # başlıklar = 10086 token → 54.8 tok/kayıt (ölçülü; ~%5 sapma izlenir)
+    tok_tahmin = round(54.8 * n_kayit)
+    print(
+        f"FİHRİST-GÜN: {n_kayit} kayıt (diyalog={'açık' if a.diyalog else 'kapalı'}) "
+        f"| pencere {bas_t} .. {str(son)[:10]} "
+        f"(çapa=son kayıt, {a.gun} gün) | {len(metin)} karakter | "
+        f"~{tok_tahmin} token (ölçülü oran)",
+        file=sys.stderr,
+    )
+    return 0
+
+
 def cmd_worker(_args: "argparse.Namespace") -> int:
     """MCP worker modu (kalici proses; MCP yavaslatma duzeltmesi, 22 Eki).
 
@@ -5276,12 +5349,12 @@ def main() -> int:
     )
     p.add_argument("hat", nargs="?", help="hat/konu adi (opsiyonel)")
     p.add_argument("--esik", type=int, default=5)
-    p.add_argument("--odak-gun", type=int, default=9)
+    p.add_argument("--odak-gun", type=int, default=30)
     p.add_argument("--olay-n", type=int, default=8)
     p.add_argument("--karar-n", type=int, default=4)
     p.add_argument("--topn", type=int, default=5)
     p.add_argument("--aciklama-max", type=int, default=60)
-    p.add_argument("--baslik-max", type=int, default=55)
+    p.add_argument("--baslik-max", type=int, default=0)
     p.set_defaults(fn=cmd_panel_baslangic)
 
     p = sub.add_parser("ara")
@@ -5316,20 +5389,26 @@ def main() -> int:
     p = sub.add_parser(
         "panel",
         help="Katman-0 dinamik bellek paneli (SALT OKUNUR): rota+odak+son olay+karar "
-        "(~1.5-1.8k tok; sinirli; her compaction'da otomatik)",
+        "(~5k tok ölçülmüş 16 Ara tam başlık+30G; her compaction'da otomatik)",
     )
     p.add_argument("--esik", type=int, default=5, help="[1] sinif esigi (vars. 5)")
     p.add_argument(
         "--odak-gun",
         type=int,
-        default=9,
-        help="[2] FOKUS penceresi gun (vars. 9; Kural 16 omur ile ayni)",
+        default=30,
+        help="[7] KAPSAM penceresi gun (vars. 30 = 1 ay; çapa=belleğin son "
+        "kayıt tarihi — 16 Ara kullanıcı kuralı)",
     )
     p.add_argument("--olay-n", type=int, default=8, help="[3] son N olay (vars. 8)")
     p.add_argument("--karar-n", type=int, default=4, help="[4] son N karar (vars. 4)")
     p.add_argument("--topn", type=int, default=5, help="[1] fallback terim sayisi (vars. 5)")
     p.add_argument("--aciklama-max", type=int, default=60, help="[1] aciklama max char (vars. 60)")
-    p.add_argument("--baslik-max", type=int, default=55, help="[3][4] baslik max char (vars. 55)")
+    p.add_argument(
+        "--baslik-max",
+        type=int,
+        default=0,
+        help="[1][2][3] baslik max char; 0 = tam başlık (vars. 0 — 16 Ara: " "kesik başlık yasak)",
+    )
     p.set_defaults(fn=cmd_panel)
 
     p = sub.add_parser("liste")
@@ -5705,6 +5784,25 @@ def main() -> int:
     )
     p.add_argument("--hepsi", action="store_true", help="historical kayıtlar da dahil")
     p.set_defaults(fn=cmd_krag_fihrist_tam)
+
+    p = sub.add_parser(
+        "fihrist-gun",
+        help="son N gün index'i (çapa=belleğin son kayıt tarihi; 16 Ara "
+        "kullanıcı kuralı) → stdout",
+    )
+    p.add_argument(
+        "--gun",
+        type=int,
+        default=30,
+        help="son kayıttan geriye gün sayısı (varsayılan 30 = 1 ay; 16 Ara "
+        "kullanıcı: 'son 1 aya çıkar, kayıt sayısı az')",
+    )
+    p.add_argument(
+        "--diyalog",
+        action="store_true",
+        help="tip='diyalog' kayıtlarını da dahil et (varsayılan: kapalı — gürültü)",
+    )
+    p.set_defaults(fn=cmd_fihrist_gun)
 
     p = sub.add_parser(
         "worker",

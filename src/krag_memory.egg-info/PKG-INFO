@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: krag-memory
-Version: 0.1.0
+Version: 0.1.1
 Summary: Bitemporal agent memory on a single PostgreSQL — hybrid retrieval (BM25 + vector + graph + temporal) with MCP server
 Author: Selim Keskin
 License-Expression: Apache-2.0
@@ -34,6 +34,11 @@ Requires-Dist: mypy==2.1.0; extra == "dev"
 Dynamic: license-file
 
 # k-rag
+
+[![CI](https://github.com/Selim-KESGIN/k-rag/actions/workflows/ci.yml/badge.svg)](https://github.com/Selim-KESGIN/k-rag/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/krag-memory)](https://pypi.org/project/krag-memory/)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.11%2B-blue)](https://pypi.org/project/krag-memory/)
 
 **k-rag gives AI a sense of time — memory that knows what was true when, how beliefs changed, and what the present grew from.**
 
@@ -100,6 +105,7 @@ git clone https://github.com/Selim-KESGIN/k-rag && cd k-rag
 docker compose up -d                     # PostgreSQL 17 + pgvector on :5437
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[mcp]"                  # package + MCP extras
+# (PyPI'dan kurulum: pip install krag-memory[mcp] — paket adı krag-memory, proje adı k-rag)
 cp config.example.toml config.toml       # defaults match docker-compose
 python demo/seed.py --reset              # 24 synthetic demo records
 krag ara "Atlas motoru kararı"           # deterministic BM25 search
@@ -133,6 +139,7 @@ pluggable-dimension support lands (see ROADMAP).
 ## Documentation
 
 - [INSTALL.md](INSTALL.md) — full setup (docker, pip, model, MCP)
+- [docs/FEATURES.md](docs/FEATURES.md) — full feature spec with audit status
 - [USAGE.md](USAGE.md) — every CLI command + MCP configuration
 - [CONTRIBUTING.md](CONTRIBUTING.md) — dev environment, lint chain, PR flow
 - [ROADMAP.md](ROADMAP.md) — open work, good-first-issues

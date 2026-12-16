@@ -270,7 +270,7 @@ async def bellek_kayit_oku(kayit_id: int) -> str:
 
 
 @mcp.tool()
-async def bellek_panel(esik: int = 5, odak_gun: int = 9) -> str:
+async def bellek_panel(esik: int = 5, odak_gun: int = 30) -> str:
     """9 katmanli bellek paneli (salt okunur; rota + fokus + son olay/karar + kural + kalite)."""
     a = ["panel", "--esik", str(esik), "--odak-gun", str(odak_gun)]
     return await _run(a)
