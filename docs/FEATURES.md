@@ -154,6 +154,14 @@ queries, M134) explicitly tags three NO_MATCH subtypes: out-of-corpus,
 semantically close but unsupported (**hard negatives** — the main source of
 real false matches), and temporally unsupported.
 
+Two reporting rules follow from this design: false-acceptance rate is
+reported **per NO_MATCH subtype**, not only in aggregate — easy negatives
+must not mask hard negatives in an average; and sample adequacy is judged by
+the confidence intervals of the reported metrics, not by a fixed query count.
+Independent reproducibility is defined by **pre-declared metric tolerances
+and preservation of expected sources**, not exact equality of raw rankings
+(GPU/ANN ordering is not deterministic).
+
 
 ## Explicitly not in this repository
 
