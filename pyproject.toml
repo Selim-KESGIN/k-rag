@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "krag-memory"  # PyPI adi; proje/marka adi "k-rag" (github.com/Selim-KESGIN/k-rag)
-version = "0.1.0"
+version = "0.1.1"
 description = "Bitemporal agent memory on a single PostgreSQL — hybrid retrieval (BM25 + vector + graph + temporal) with MCP server"
 readme = "README.md"
 requires-python = ">=3.11"
