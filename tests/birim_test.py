@@ -14,6 +14,7 @@ from pathlib import Path
 PROJ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJ / "src"))
 
+from krag import config as cfg  # noqa: E402
 from krag import krag_ets as ets  # noqa: E402
 from krag import krag_fihrist as kf  # noqa: E402
 from krag import krag_graph as kg  # noqa: E402
@@ -139,6 +140,23 @@ sonuc = ets.ets_sorgu(
 )
 kume = [k["id"] for k in sonuc["kume"]]
 denetle("T1: çok-parçalı → küme non-empty (PG)", len(kume) >= 1)
+
+# Küme kabul kapısı (16 Ara): abstention + reason code. krag_ets eşiği
+# çağrı-anı config'dan okur; test config özniteligiyle oynar.
+eski_esik = cfg.KUME_MIN_SKOR
+cfg.KUME_MIN_SKOR = 1.0001
+_s = ets.ets_sorgu("Atlas motoru önbellek kapandı mı?", kanal="bm25", top=50)
+denetle(
+    "T7: küme-eşik kapısı (eşik>1) → boş küme + reason 'abstention-esik-alti'",
+    not _s["kume"] and _s.get("bos_nedeni") == "abstention-esik-alti",
+)
+cfg.KUME_MIN_SKOR = 0.0
+_s2 = ets.ets_sorgu("Atlas motoru önbellek kapandı mı?", kanal="bm25", top=50)
+denetle(
+    "T7b: kapı kapalı (0.0) → küme yine dolu (geriye-dönük uyum)",
+    len(_s2["kume"]) >= 1,
+)
+cfg.KUME_MIN_SKOR = eski_esik
 
 # Zincir (T2/K6): seed=1304 → 1302+1303
 sonuc = ets.ets_sorgu("zinciri ne?", kanal="graph", hedef=ID_RAF, top=50)

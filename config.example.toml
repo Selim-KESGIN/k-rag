@@ -26,6 +26,9 @@ base_url = "http://localhost:8080/v1"   # opsiyonel OpenAI-uyumlu sunucu (R6/rea
 tau = 0.6546           # vektör eşik değeri (kalibrasyon: docs/)
 fihrist_tau = 0.71
 hub_threshold = 61     # graf hub filtresi (P90)
+kume_min_skor = 0.29   # küme kabul kapısı (abstention); 0.0 = kapalı.
+                       # 0.29 = bootstrap kalibre (B=2000, %95 CI [0.255, 0.300],
+                       # %5 yanlış-kabul tavanı) — bkz. docs/FEATURES.md
 
 [paths]
 data_dir = "~/.local/share/k-rag"   # loglar + kalibre artefaktları

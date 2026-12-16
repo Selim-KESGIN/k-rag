@@ -163,6 +163,11 @@ FIHRIST_TAU = float(
     os.environ.get("BELLEK_TAU") or _deger("KRAG_FIHRIST_TAU", "retrieval", "fihrist_tau", 0.71)
 )
 HUB_THRESHOLD = int(_deger("KRAG_HUB_THRESHOLD", "retrieval", "hub_threshold", 61))
+# Final küme kabul eşiği (abstention kapısı, 16 Ara): küme skoru bundan düşükse
+# kayıt düşer; hepsi düşerse BOŞ küme = bilinçli "bilmiyorum". 0.0 = kapalı
+# (varsayılan; opt-in). Kalibre değer (bu projenin altın seti): 0.29
+# (bootstrap %95 CI [0.255, 0.300], TAVAN %5 yanlış-kabul).
+KUME_MIN_SKOR = float(_deger("KRAG_KUME_MIN_SKOR", "retrieval", "kume_min_skor", 0.0))
 
 
 # ---------------------------------------------------------------------------

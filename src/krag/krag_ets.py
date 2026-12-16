@@ -2231,7 +2231,13 @@ def ets_sorgu(
         _asama("havuz")  # 6.4: kanal+fusion+vektor+B13 (retrieval asamasi)
         if not adaylar:
             log("ets: aday havuzu BOŞ")
-            return {"sorgu": sorgu, "kume": [], "no_match": True, "uyarilar": []}
+            return {
+                "sorgu": sorgu,
+                "kume": [],
+                "no_match": True,
+                "bos_nedeni": "havuz-bos",
+                "uyarilar": [],
+            }
 
         # 2. Gereksinim birimleri
         birimler = parse_gereksinimler(sorgu, con)
@@ -2342,6 +2348,27 @@ def ets_sorgu(
                     "status": r["status"] if r else "?",
                     "memory_type": r["memory_type"] if r else None,
                 }
+            )
+
+        # 5.5 (16 Ara, abstention kapısı): küme kabul kapısı — bootstrap
+        # kalibre eşik (config [retrieval] kume_min_skor / KRAG_KUME_MIN_SKOR;
+        # 0.0 = devre dışı). Skor < eşik olan kayıtlar düşer; hepsi düşerse
+        # BOŞ küme = bilinçli abstention. Neden kodu (bos_nedeni) denetim
+        # kaydına yazılır; teknik hatalar zaten exception olarak çıkar.
+        kume_esik = config.KUME_MIN_SKOR
+        oncesi_dolu_mu = bool(kume_out)
+        if kume_esik:
+            kalan = [k for k in kume_out if float(k["skor"]) >= kume_esik]
+            dusen = len(kume_out) - len(kalan)
+            if dusen:
+                log(
+                    f"ets: küme-eşik {kume_esik} → {dusen} kayıt düştü"
+                    + (" → BOŞ KÜME (abstention)" if not kalan else "")
+                )
+            kume_out = kalan
+        if not kume_out:
+            sonuc["bos_nedeni"] = (
+                "abstention-esik-alti" if (kume_esik and oncesi_dolu_mu) else "havuz-bos"
             )
 
         sonuc.update(
