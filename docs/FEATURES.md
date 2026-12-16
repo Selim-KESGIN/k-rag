@@ -1,14 +1,35 @@
 # k-rag — feature specification & audit status
 
-This is the public view of the project's internal audit: a 151-item canonical
-inventory built by scanning 20+ planning documents and then mapping every item
-to code and, where possible, to a **run with output** ("evidence over claims").
-Audit IDs (`M…`) are kept for traceability with [ROADMAP.md](../ROADMAP.md).
+This is the public view of the project's internal audit: a 155-item canonical
+inventory built by scanning 20+ planning documents and mapping every item to
+code and to a run with output. Since the 2026-12-16 external review, each
+implemented item also carries an **evidence level** — because "it ran" is not
+the same claim as "it was verified". Audit IDs (`M…`) are kept for
+traceability with [ROADMAP.md](../ROADMAP.md). 17 items outside the K-RAG
+engine (the separate legal-QA pipeline, the owner's agent tooling, docs
+hygiene, legacy environment) are tracked in the audit but excluded from the
+counts below.
 
-**Distribution (2026-12-15):** 81 implemented & run-verified · 13 decisions ·
-9 awaiting parallel work · 20 open · 28 not implemented.
+**Distribution (2026-12-16, K-RAG engine scope, 138 items):** 75 implemented ·
+12 decisions · 6 awaiting parallel work · 23 open · 22 not implemented.
 
-Status legend: ✅ implemented (verified) · 🟡 partial · 🔜 planned (see ROADMAP).
+**Evidence levels of the 75 implemented items:**
+
+| Level | Meaning | Count |
+|---|---|---|
+| ★★ KABUL | passed a measured quality/performance criterion | 8 |
+| ★ FONK | output compared against known expected data | 22 |
+| ✅ KOS | ran in a real environment, produced output | 40 |
+| 🟡 ENT | integrated in the main flow, run verification pending | 5 |
+
+Honest reading: only 8 of the 75 implemented features have passed a measured
+acceptance criterion; 40 are "ran with observed output" without comparison
+against expected values. Closing that verification gap is the top roadmap
+priority.
+
+Status legend: ✅ = implemented, run-verified · ★ / ★★ = additionally
+functionally verified / acceptance-tested · 🟡 = partial (coded or integrated,
+run verification pending) · 🔜 = planned (see ROADMAP).
 
 ## Bitemporal core
 
@@ -18,11 +39,11 @@ Status legend: ✅ implemented (verified) · 🟡 partial · 🔜 planned (see R
 | M02 | Record-level point-in-time queries (`--as-of`) | ✅ |
 | M03 | `zaman-durum` — point-in-time state reconstruction per topic | ✅ |
 | M04 | `zaman-cikarim` — temporal ordering inference between records | ✅ |
-| M06 | Record lifecycle: `active / historical / deleted / contradicted` | ✅ |
+| M06 | Record lifecycle: `active / historical / deleted / contradicted` | ✅ ★ |
 | M07 | Append-only ledger — nothing is destroyed; `supersedes / contradicts / corrects / derived_from` edges carry the history | ✅ |
-| M09 | Epistemic confidence column (`guven`) used as a score multiplier | ✅ |
-| M10 | Multi-dimensional memory value (access counters, importance) | 🔜 |
-| M12 | Content hash + change detection (`sha256`, backfilled) | ✅ |
+| M09 | Epistemic confidence column (`guven`) used as a score multiplier | 🟡 |
+| M10 | Multi-dimensional memory value (access counters, importance) | ✅ |
+| M12 | Content hash + change detection (`sha256`, backfilled) | ✅ ★ |
 | M65 | Decay (half-life based recency weighting) | ✅ |
 | M66 | Event hyper-edges (work sessions as first-class timeline objects) | ✅ |
 
@@ -33,34 +54,34 @@ Status legend: ✅ implemented (verified) · 🟡 partial · 🔜 planned (see R
 | M46 | Hybrid channel set: BM25 + vector + graph + temporal + tree + tag + event | ✅ |
 | M47 | Set selection with τ threshold gating and channel fusion | ✅ |
 | M48 | In-set contradiction check (conflicting records flagged, not hidden) | ✅ |
-| M51 | Turkish-aware full-text search (stemming: "kayitlar" ≡ "kayit") | ✅ |
+| M51 | Turkish-aware full-text search (stemming: "kayitlar" ≡ "kayit") | ✅ ★ |
 | M52 | HNSW vector index (pgvector, cosine) | ✅ |
 | M49 | R6 LLM router fallback (optional; deterministic rules first) | 🟡 |
 | M106 | `reasoning` add-on (LLM chain-of-thought verification; optional) | 🟡 |
 | M133 | Standard benchmark adaptation (LongMemEval) | 🔜 |
-| M137 | Graph hub threshold — measured P90 entity degree (61); absolute thresholds age with DB growth → percentile-relative planned | ✅ / 🔜 |
+| M137 | Graph hub threshold — measured P90 entity degree (61); absolute thresholds age with DB growth → percentile-relative planned | ✅ ★★ / 🔜 |
 
 ## Write path
 
 | ID | Feature | Status |
 |---|---|---|
-| M29 | Self-contained `ekle`: record + tree link + entity edges + vector in one call (each step fail-safe) | ✅ |
-| M30 | Duplicate gate — exact duplicates rejected at insert | ✅ |
-| M31 | Separate transactions per step (a vector failure never loses a record) | ✅ |
+| M29 | Self-contained `ekle`: record + tree link + entity edges + vector in one call (each step fail-safe) | ✅ ★ |
+| M30 | Duplicate gate — exact duplicates rejected at insert | ✅ ★ |
+| M31 | Separate transactions per step (a vector failure never loses a record) | 🟡 |
 | M35 | Incremental edge updates with dynamic linking | ✅ |
 | M36 | Deterministic entity extraction + variant merging (case-insensitive canonical forms) | ✅ |
-| M37 | Per-entity edge ceiling with hub warning (prevents edge explosions) | ✅ |
+| M37 | Per-entity edge ceiling with hub warning (prevents edge explosions) | ✅ ★ |
 | M38 | `degistir` / `sil` cascade: soft delete default, hard delete with cascade, re-embed on edit | ✅ |
-| M42 | Vector gap backfill (`fihrist-sync`; measured zero-gap) | ✅ |
+| M42 | Vector gap backfill (`fihrist-sync`; measured zero-gap) | ✅ ★ |
 | — | Entity-graph bootstrap/backfill for fresh corpora (today: demo seed step) | 🔜 (issue #1) |
 
 ## Knowledge graph & tree
 
 | ID | Feature | Status |
 |---|---|---|
-| M23 | Hot-path indexes on graph tables (measured ~128× on a sample query) | ✅ |
+| M23 | Hot-path indexes on graph tables (measured ~128× on a sample query) | ✅ ★★ |
 | M24 | Fihrist indexes | ✅ |
-| M25 | Canonical lower-cased entity matching via functional index | ✅ |
+| M25 | Canonical lower-cased entity matching via functional index | ✅ ★ |
 | M117 | Event schema + `olay-ac` / `olay-kapa` session lifecycle with auto-linking | ✅ |
 | — | T-RAG topic tree: deterministic spine, `tree-build/status/search/show` | ✅ |
 
@@ -68,8 +89,8 @@ Status legend: ✅ implemented (verified) · 🟡 partial · 🔜 planned (see R
 
 | ID | Feature | Status |
 |---|---|---|
-| M105 | Consolidation: duplicate merging + episodic→semantic transformation (LLM optional) | ✅ |
-| M107 | Memory controller: lifecycle sweep (expiry, historical demotion) + leak check | ✅ |
+| M105 | Consolidation: duplicate merging + episodic→semantic transformation (LLM optional) | ✅ ★ |
+| M107 | Memory controller: lifecycle sweep (expiry, historical demotion) + leak check | ✅ ★ |
 | M105b | Scheduled (sleep-batch) consolidation runs | 🔜 |
 
 ## Verification & cross-KB
@@ -85,24 +106,34 @@ Status legend: ✅ implemented (verified) · 🟡 partial · 🔜 planned (see R
 | ID | Feature | Status |
 |---|---|---|
 | M110 | Memory panel (bounded-token navigation: route, focus, recent events, decisions) | ✅ |
-| M111 | Panel hard-guarantee hook (auto-injected after context compaction) | ✅ |
+| M111 | Panel hard-guarantee hook (auto-injected after context compaction) | ✅ ★ |
 | M112 | MCP server (persistent worker; tools mirror the CLI 1:1) | ✅ |
 | M39/M40 | Session import + ongoing capture plugin (agent dialogues into memory) | ✅ |
-| M121 | Project & document inventory commands | ✅ |
+| M121 | Project & document inventory commands | ✅ ★ |
 | — | 43-command CLI (Turkish domain verbs as public API) | ✅ |
 
 ## Quality & operations
 
 | ID | Feature | Status |
 |---|---|---|
-| M113 | Unit test layer incl. CLI smoke (57 assertions, green on fresh installs) | ✅ |
-| M114 | Type-clean `src/` (mypy, pinned toolchain, CI-enforced) | ✅ |
-| M116 | Lazy-import doctrine verified: core imports without torch/transformers/numpy | ✅ |
-| M125 | Format-invariant regression tests (robust to content changes) | ✅ |
-| M19 | Read-only guard on the legacy SQLite archive path | ✅ |
+| M113 | Unit test layer incl. CLI smoke (57 assertions, green on fresh installs) | ✅ ★★ |
+| M114 | Type-clean `src/` (mypy, pinned toolchain, CI-enforced) | ✅ ★★ |
+| M116 | Lazy-import doctrine verified: core imports without torch/transformers/numpy | ✅ ★★ |
+| M125 | Format-invariant regression tests (robust to content changes) | ✅ ★ |
+| M19 | Read-only guard on the legacy SQLite archive path | 🟡 |
 | M20 | Single shared PostgreSQL access layer (13 modules) | ✅ |
 | M24 | Config single-source doctrine (paths/ports/thresholds in `config.toml`) | ✅ |
 | — | Docker compose + CI (pgvector service, lint chain, seeded tests) | ✅ |
+
+## Open verification & integrity items (2026-12-16 audit)
+
+| ID | Item | Why it matters |
+|---|---|---|
+| M138 | Write-path reconciliation (outbox / pending-job + periodic check) | Separate transactions allow partial success (record written, vector failed); `fihrist-sync` is a manual safety net, not an automatic retry |
+| M139 | Immutable audit ledger vs. working projection | Hard delete (cascade) weakens the strict append-only guarantee; deletion needs an explicit exception policy |
+| M140 | Behavior-level test layer | Format invariants (M125) protect the output contract but do not catch behavioral regressions; both layers are needed |
+| M141 | Measurement provenance | Every published number should carry commit SHA, DB snapshot, dataset version, embedder identity and command — so audits are reproducible |
+
 
 ## Explicitly not in this repository
 
