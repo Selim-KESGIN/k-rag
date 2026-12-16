@@ -25,11 +25,13 @@ counts below.
 Honest reading: only 8 of the 75 implemented features have passed a measured
 acceptance criterion; 40 are "ran with observed output" without comparison
 against expected values. Closing that verification gap is the top roadmap
-priority.
+priority. Source-only items (present in code, never run — level `KOD`) are
+tracked in the audit but are **not counted as implemented**; the 75-item
+implemented set contains none.
 
 Status legend: ✅ = implemented, run-verified · ★ / ★★ = additionally
-functionally verified / acceptance-tested · 🟡 = partial (coded or integrated,
-run verification pending) · 🔜 = planned (see ROADMAP).
+functionally verified / acceptance-tested · 🟡 = integrated in the main flow
+(level `ENT`), run verification pending · 🔜 = planned (see ROADMAP).
 
 ## Bitemporal core
 
@@ -91,7 +93,7 @@ run verification pending) · 🔜 = planned (see ROADMAP).
 |---|---|---|
 | M105 | Consolidation: duplicate merging + episodic→semantic transformation (LLM optional) | ✅ ★ |
 | M107 | Memory controller: lifecycle sweep (expiry, historical demotion) + leak check | ✅ ★ |
-| M105b | Scheduled (sleep-batch) consolidation runs | 🔜 |
+| — | Scheduled (sleep-batch) consolidation runs (follow-up to M105) | 🔜 |
 
 ## Verification & cross-KB
 
@@ -122,7 +124,7 @@ run verification pending) · 🔜 = planned (see ROADMAP).
 | M125 | Format-invariant regression tests (robust to content changes) | ✅ ★ |
 | M19 | Read-only guard on the legacy SQLite archive path | 🟡 |
 | M20 | Single shared PostgreSQL access layer (13 modules) | ✅ |
-| M24 | Config single-source doctrine (paths/ports/thresholds in `config.toml`) | ✅ |
+| — | Config single-source doctrine (paths/ports/thresholds in `config.toml`) | ✅ |
 | — | Docker compose + CI (pgvector service, lint chain, seeded tests) | ✅ |
 
 ## Open verification & integrity items (2026-12-16 audit)
