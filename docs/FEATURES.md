@@ -32,6 +32,8 @@ implemented set contains none.
 Status legend: ✅ = implemented, run-verified · ★ / ★★ = additionally
 functionally verified / acceptance-tested · 🟡 = integrated in the main flow
 (level `ENT`), run verification pending · 🔜 = planned (see ROADMAP).
+Each item is classified at the **highest level it can prove only**
+(`KOD < ENT < KOS < FONK < KABUL`); the categories are mutually exclusive.
 
 ## Bitemporal core
 
@@ -135,6 +137,22 @@ functionally verified / acceptance-tested · 🟡 = integrated in the main flow
 | M139 | Immutable audit ledger vs. working projection | Hard delete (cascade) weakens the strict append-only guarantee; deletion needs an explicit exception policy |
 | M140 | Behavior-level test layer | Format invariants (M125) protect the output contract but do not catch behavioral regressions; both layers are needed |
 | M141 | Measurement provenance | Every published number should carry commit SHA, DB snapshot, dataset version, embedder identity and command — so audits are reproducible |
+
+Retrieval acceptance is reported as **two independent gates**:
+
+- **Gate A — positive retrieval** (does it find information that exists):
+  Hit@K, Recall@K, MRR, nDCG. Status: partially measured — 5/10 on a small
+  internal set (10 queries; too small for a published claim).
+- **Gate B — negative retrieval / abstention** (does it refrain when nothing
+  supports an answer): false-acceptance rate, coverage-risk curve (what
+  fraction of queries are answered at each confidence level, and the error
+  rate among answered). Status: `NOT_REVALIDATED`.
+
+Threshold calibration and the final acceptance test must not reuse the same
+queries — a separate holdout set is kept. The gold-set expansion (100–200
+queries, M134) explicitly tags three NO_MATCH subtypes: out-of-corpus,
+semantically close but unsupported (**hard negatives** — the main source of
+real false matches), and temporally unsupported.
 
 
 ## Explicitly not in this repository
